@@ -27,9 +27,9 @@ public sealed class ExcelReportRepository : IExcelReportRepository
     }
 
     public async Task<ExcelTahmasbiSummaryDto> GetTahmasbiReportAsync(
-        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, DateTime? fromDate, DateTime? toDate, CancellationToken cancellationToken = default)
+        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, string? months, DateTime? fromDate, DateTime? toDate, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, BatchNumbers={BatchNumbers}, Year={Year}", SpTahmasbi, reactorId, batchId, batchNumbers, year);
+        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, BatchNumbers={BatchNumbers}, Year={Year}, Months={Months}", SpTahmasbi, reactorId, batchId, batchNumbers, year, months);
         await using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
         var parameters = new DynamicParameters();
@@ -39,6 +39,7 @@ public sealed class ExcelReportRepository : IExcelReportRepository
         parameters.Add("@BatchNumbers", batchNumbers, DbType.String);
         parameters.Add("@Year", year, DbType.Int32);
         parameters.Add("@Month", month, DbType.Int32);
+        parameters.Add("@Months", months, DbType.String);
         parameters.Add("@FromDate", fromDate, DbType.DateTime);
         parameters.Add("@ToDate", toDate, DbType.DateTime);
 
@@ -49,9 +50,9 @@ public sealed class ExcelReportRepository : IExcelReportRepository
     }
 
     public async Task<IReadOnlyList<ExcelMonthlyProductionItemDto>> GetMonthlyProductionReportAsync(
-        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, CancellationToken cancellationToken = default)
+        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, string? months, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Month={Month}", SpMonthly, reactorId, batchId, year, month);
+        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Month={Month}, Months={Months}", SpMonthly, reactorId, batchId, year, month, months);
         await using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
         var parameters = new DynamicParameters();
@@ -61,6 +62,7 @@ public sealed class ExcelReportRepository : IExcelReportRepository
         parameters.Add("@BatchNumbers", batchNumbers, DbType.String);
         parameters.Add("@Year", year, DbType.Int32);
         parameters.Add("@Month", month, DbType.Int32);
+        parameters.Add("@Months", months, DbType.String);
 
         var command = new CommandDefinition(SpMonthly, parameters, commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken);
         var rows = await connection.QueryAsync<ExcelMonthlyProductionItemDto>(command);
@@ -69,9 +71,9 @@ public sealed class ExcelReportRepository : IExcelReportRepository
     }
 
     public async Task<IReadOnlyList<ExcelQualityStabilityItemDto>> GetQualityStabilityReportAsync(
-        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, DateTime? fromDate, DateTime? toDate, CancellationToken cancellationToken = default)
+        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, int? month, string? months, DateTime? fromDate, DateTime? toDate, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Month={Month}", SpQuality, reactorId, batchId, year, month);
+        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Month={Month}, Months={Months}", SpQuality, reactorId, batchId, year, month, months);
         await using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
         var parameters = new DynamicParameters();
@@ -81,6 +83,7 @@ public sealed class ExcelReportRepository : IExcelReportRepository
         parameters.Add("@BatchNumbers", batchNumbers, DbType.String);
         parameters.Add("@Year", year, DbType.Int32);
         parameters.Add("@Month", month, DbType.Int32);
+        parameters.Add("@Months", months, DbType.String);
         parameters.Add("@FromDate", fromDate, DbType.DateTime);
         parameters.Add("@ToDate", toDate, DbType.DateTime);
 
@@ -91,9 +94,9 @@ public sealed class ExcelReportRepository : IExcelReportRepository
     }
 
     public async Task<ExcelBreakdownReportDto> GetBreakdownReportAsync(
-        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, CancellationToken cancellationToken = default)
+        int? reactorId, int? batchId, string? batchIds, string? batchNumbers, int? year, string? months, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}", SpBreakdown, reactorId, batchId, year);
+        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Months={Months}", SpBreakdown, reactorId, batchId, year, months);
         await using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
         var parameters = new DynamicParameters();
@@ -102,6 +105,7 @@ public sealed class ExcelReportRepository : IExcelReportRepository
         parameters.Add("@BatchIds", batchIds, DbType.String);
         parameters.Add("@BatchNumbers", batchNumbers, DbType.String);
         parameters.Add("@Year", year, DbType.Int32);
+        parameters.Add("@Months", months, DbType.String);
 
         var command = new CommandDefinition(SpBreakdown, parameters, commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken);
         using var multi = await connection.QueryMultipleAsync(command);
@@ -139,15 +143,16 @@ public sealed class ExcelReportRepository : IExcelReportRepository
     }
 
     public async Task<IReadOnlyList<ExcelMassBalanceItemDto>> GetMassBalanceReportAsync(
-        int? reactorId, int? batchId, int? year, CancellationToken cancellationToken = default)
+        int? reactorId, int? batchId, int? year, string? months, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}", SpMassBalance, reactorId, batchId, year);
+        _logger.LogInformation("اجرای پروسیجر {Sp} با فیلترها: ReactorId={ReactorId}, BatchId={BatchId}, Year={Year}, Months={Months}", SpMassBalance, reactorId, batchId, year, months);
         await using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
         var parameters = new DynamicParameters();
         parameters.Add("@ReactorId", reactorId, DbType.Int32);
         parameters.Add("@BatchId", batchId, DbType.Int32);
         parameters.Add("@Year", year, DbType.Int32);
+        parameters.Add("@Months", months, DbType.String);
 
         var command = new CommandDefinition(SpMassBalance, parameters, commandType: CommandType.StoredProcedure, cancellationToken: cancellationToken);
         var rows = await connection.QueryAsync<ExcelMassBalanceItemDto>(command);

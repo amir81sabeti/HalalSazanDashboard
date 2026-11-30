@@ -2,26 +2,38 @@ using ChemicalDashboard.Application.Common;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Chart;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace ChemicalDashboard.Application.Services;
 
 /// <summary>
-/// پیاده‌سازی لایه سرویس نمودارهای داینامیک فرآیند
+/// پیاده‌سازی لایه سرویس نمودارهای داینامیک فرآیند مجهز به کش حافظه بسیار سریع (Ultra-Low Latency)
 /// </summary>
 public sealed class ProcessChartService : IProcessChartService
 {
     private readonly IProcessChartRepository _chartRepository;
+    private readonly IMemoryCache _cache;
     private readonly ILogger<ProcessChartService> _logger;
 
-    public ProcessChartService(IProcessChartRepository chartRepository, ILogger<ProcessChartService> logger)
+    public ProcessChartService(
+        IProcessChartRepository chartRepository,
+        IMemoryCache cache,
+        ILogger<ProcessChartService> logger)
     {
         _chartRepository = chartRepository ?? throw new ArgumentNullException(nameof(chartRepository));
+        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public async Task<IReadOnlyList<BatchFilterItemDto>> GetBatchesForFilterAsync(int? reactorId, CancellationToken cancellationToken = default)
     {
+        var cacheKey = $"batches_{reactorId ?? 0}";
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<BatchFilterItemDto>? cached) && cached != null)
+        {
+            return cached;
+        }
+
         _logger.LogInformation("دریافت لیست بچ‌ها برای فیلتر با شناسه راکتور {ReactorId}", reactorId);
         var batches = await _chartRepository.GetBatchesForFilterAsync(reactorId, cancellationToken);
 
@@ -31,11 +43,18 @@ public sealed class ProcessChartService : IProcessChartService
             b.EndDateShamsi = PersianDateHelper.ToShamsiDateString(b.EndDate);
         }
 
+        _cache.Set(cacheKey, batches, TimeSpan.FromSeconds(60));
         return batches;
     }
 
     public async Task<IReadOnlyList<ProcessChartPointDto>> GetChartDataAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default)
     {
+        var cacheKey = $"chart_data_{filter.ReactorId}_{filter.BatchId}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<ProcessChartPointDto>? cached) && cached != null)
+        {
+            return cached;
+        }
+
         var fromDate = filter.FromDate;
         if (!string.IsNullOrWhiteSpace(filter.FromDateShamsi))
         {
@@ -58,11 +77,18 @@ public sealed class ProcessChartService : IProcessChartService
             p.LogDateShamsi = PersianDateHelper.ToShamsiDateString(p.LogDate);
         }
 
+        _cache.Set(cacheKey, points, TimeSpan.FromSeconds(20));
         return points;
     }
 
     public async Task<DashboardSummaryResponseDto> GetDashboardSummaryAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default)
     {
+        var cacheKey = $"dash_summary_{filter.ReactorId}_{filter.BatchId}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
+        if (_cache.TryGetValue(cacheKey, out DashboardSummaryResponseDto? cached) && cached != null)
+        {
+            return cached;
+        }
+
         var fromDate = filter.FromDate;
         if (!string.IsNullOrWhiteSpace(filter.FromDateShamsi))
         {
@@ -90,6 +116,7 @@ public sealed class ProcessChartService : IProcessChartService
             l.LogDateShamsi = PersianDateHelper.ToShamsiDateString(l.LogDate);
         }
 
+        _cache.Set(cacheKey, summary, TimeSpan.FromSeconds(15));
         return summary;
     }
 

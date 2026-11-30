@@ -82,13 +82,35 @@ const TABS: TabItem[] = [
   { key: 'rawDatabase', titleFa: 'پایگاه داده جامع لاگ‌ها', sheetName: 'total-database', icon: Database, color: '#3b82f6' },
 ];
 
+import * as XLSX from 'xlsx';
+import {
+  exportTahmasbiTableToExcel,
+  exportTahmasbiTableToWord,
+  TahmasbiExportMeta,
+} from '@/utils/tahmasbiExportUtils';
+
+const ALL_MONTHS = [
+  { m: 1, name: 'فروردین', short: '۰۱ فروردین' },
+  { m: 2, name: 'اردیبهشت', short: '۰۲ اردیبهشت' },
+  { m: 3, name: 'خرداد', short: '۰۳ خرداد' },
+  { m: 4, name: 'تیر', short: '۰۴ تیر' },
+  { m: 5, name: 'مرداد', short: '۰۵ مرداد' },
+  { m: 6, name: 'شهریور', short: '۰۶ شهریور' },
+  { m: 7, name: 'مهر', short: '۰۷ مهر' },
+  { m: 8, name: 'آبان', short: '۰۸ آبان' },
+  { m: 9, name: 'آذر', short: '۰۹ آذر' },
+  { m: 10, name: 'دی', short: '۱۰ دی' },
+  { m: 11, name: 'بهمن', short: '۱۱ بهمن' },
+  { m: 12, name: 'اسفند', short: '۱۲ اسفند' },
+];
+
 export const ExcelReportsPage: React.FC = () => {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<TabKey>('tahmasbi');
   // پیش‌فرض: رآکتور ۳ و سال ۱۴۰۴ مطابق با نیازمندی شیت اکسل
   const [selectedReactor, setSelectedReactor] = useState<string>('3');
   const [selectedYear, setSelectedYear] = useState<number>(1404);
-  const [selectedMonth, setSelectedMonth] = useState<number | undefined>(undefined);
+  const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [selectedBatchNumbers, setSelectedBatchNumbers] = useState<number[]>([]);
   const [batchSearchTerm, setBatchSearchTerm] = useState<string>('');
   const [isSlicerOpen, setIsSlicerOpen] = useState<boolean>(true);
@@ -104,23 +126,105 @@ export const ExcelReportsPage: React.FC = () => {
   // واکشی لیست بچ‌ها از دیتابیس
   const { data: batches } = useBatches(reactorId);
 
-  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس
+  // ماه‌های قابل انتخاب بر اساس سال:
+  // طبق نیازمندی دقیق: برای سال ۱۴۰۵ دیتا تا آخر برج ۶ وجود دارد و برج ۷ به بعد نباید نمایش داده شود.
+  const availableMonths = useMemo(() => {
+    if (selectedYear === 1405) {
+      return ALL_MONTHS.filter((mo) => mo.m <= 6);
+    }
+    return ALL_MONTHS;
+  }, [selectedYear]);
+
+  // بچ‌های مربوط به سال جاری و کنترل سقف ۶ ماهه برای ۱۴۰۵
+  const yearBatches = useMemo(() => {
+    if (!batches) return [];
+    return batches.filter((b) => {
+      if (!b.startDateShamsi) return true;
+      const y = parseInt(b.startDateShamsi.split('/')[0], 10);
+      if (selectedYear === 1405) {
+        const startMonth = parseInt(b.startDateShamsi.split('/')[1], 10);
+        return y === 1405 && startMonth <= 6;
+      }
+      return y === selectedYear;
+    });
+  }, [batches, selectedYear]);
+
+  // فیلتر بچ‌ها بر اساس ماه‌های انتخابی (سینک کامل بین ماه و شماره بچ شبیه اسلایسر اکسل)
+  const availableBatches = useMemo(() => {
+    if (selectedMonths.length === 0) return yearBatches;
+    return yearBatches.filter((b) => {
+      if (!b.startDateShamsi) return true;
+      const startMonth = parseInt(b.startDateShamsi.split('/')[1], 10);
+      const endMonth = b.endDateShamsi ? parseInt(b.endDateShamsi.split('/')[1], 10) : startMonth;
+      for (let m = startMonth; m <= endMonth; m++) {
+        if (selectedMonths.includes(m)) return true;
+      }
+      return false;
+    });
+  }, [yearBatches, selectedMonths]);
+
+  // بچ‌های یکتا و مرتب‌شده بر اساس شماره بچ جهت نمایش در اسلایسر
+  const uniqueBatches = useMemo(() => {
+    const map = new Map<number, (typeof availableBatches)[0]>();
+    availableBatches.forEach((b) => {
+      if (!map.has(b.batchNumber)) map.set(b.batchNumber, b);
+    });
+    return Array.from(map.values()).sort((a, b) => a.batchNumber - b.batchNumber);
+  }, [availableBatches]);
+
+  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس (تنها از میان بچ‌های سال فعال)
   const selectedBatchIds = useMemo(() => {
-    if (!batches || selectedBatchNumbers.length === 0) return [];
-    return batches
+    if (selectedBatchNumbers.length === 0) return [];
+    return yearBatches
       .filter((b) => selectedBatchNumbers.includes(b.batchNumber))
       .map((b) => b.batchId);
-  }, [batches, selectedBatchNumbers]);
+  }, [yearBatches, selectedBatchNumbers]);
 
-  // پارامترهای فیلتر سرور (انتقال مالتی‌بچ، سال و ماه به SP)
+  // پارامترهای فیلتر سرور (انتقال مالتی‌بچ، سال و ماه‌های انتخابی به SP)
   const filterParams: ExcelFilterParams = useMemo(() => ({
     reactorId,
     batchId: selectedBatchIds.length === 1 ? selectedBatchIds[0] : undefined,
     batchIds: selectedBatchIds.length > 0 ? selectedBatchIds.join(',') : undefined,
     batchNumbers: selectedBatchNumbers.length > 0 ? selectedBatchNumbers.join(',') : undefined,
     year: selectedYear,
-    month: selectedMonth,
-  }), [reactorId, selectedBatchIds, selectedBatchNumbers, selectedYear, selectedMonth]);
+    month: selectedMonths.length === 1 ? selectedMonths[0] : undefined,
+    months: selectedMonths.length > 0 ? selectedMonths.join(',') : undefined,
+  }), [reactorId, selectedBatchIds, selectedBatchNumbers, selectedYear, selectedMonths]);
+
+  // توابع کنترل فیلتر سال
+  const handleYearChange = (year: number) => {
+    setSelectedYear(year);
+    setSelectedBatchNumbers([]); // پاکسازی بچ‌ها برای جلوگیری از تداخل بچ‌های سال‌های مختلف
+    if (year === 1405) {
+      setSelectedMonths((prev) => prev.filter((m) => m <= 6));
+    }
+  };
+
+  // توابع کنترل فیلتر چندانتخابی ماه
+  const handleToggleMonth = (monthNum: number) => {
+    setSelectedMonths((prev) =>
+      prev.includes(monthNum) ? prev.filter((m) => m !== monthNum) : [...prev, monthNum]
+    );
+  };
+
+  const handleSelectAllMonths = () => {
+    setSelectedMonths([]);
+    toast.info('تمامی ماه‌ها انتخاب شدند (گزارش کل سال).');
+  };
+
+  const handleSelectFirstHalfMonths = () => {
+    setSelectedMonths([1, 2, 3, 4, 5, 6]);
+    toast.success('ماه‌های نیم‌سال اول (فروردین تا شهریور) انتخاب شدند.');
+  };
+
+  const handleSelectSecondHalfMonths = () => {
+    if (selectedYear === 1405) {
+      toast.warning('برای سال ۱۴۰۵ دیتای برج ۷ به بعد موجود نیست.');
+      return;
+    }
+    setSelectedMonths([7, 8, 9, 10, 11, 12]);
+    toast.success('ماه‌های نیم‌سال دوم (مهر تا اسفند) انتخاب شدند.');
+  };
 
   // توابع کنترل فیلتر و اسلایسر بچ‌ها
   const handleToggleBatch = (batchNum: number) => {
@@ -131,7 +235,7 @@ export const ExcelReportsPage: React.FC = () => {
 
   const handleSelectAllBatches = () => {
     setSelectedBatchNumbers([]);
-    toast.info('تمامی بچ‌ها انتخاب شدند (حالت گزارش جامع سال ۱۴۰۴).');
+    toast.info('تمامی بچ‌ها انتخاب شدند (حالت بدون فیلتر بچ).');
   };
 
   const handleSelectSampleBatches = () => {
@@ -139,8 +243,32 @@ export const ExcelReportsPage: React.FC = () => {
     setSelectedBatchNumbers([1, 10, 18, 31]);
     setSelectedReactor('3');
     setSelectedYear(1404);
+    setSelectedMonths([]);
     toast.success('بچ‌های نمونه تصویر ۱ (۱، ۱۰، ۱۸، ۳۱) انتخاب شدند.');
   };
+
+  // متادیتای گزارش جهت خروجی‌های رسمی اکسل و ورد
+  const exportMeta: TahmasbiExportMeta = useMemo(() => {
+    const rTitle =
+      selectedReactor === '3' ? 'رآکتور ۳' : selectedReactor === '4' ? 'رآکتور ۴' : 'همه رآکتورها';
+    const mTitle =
+      selectedMonths.length === 0
+        ? selectedYear === 1405
+          ? 'شش ماهه اول (فروردین تا شهریور)'
+          : 'تمام ۱۲ ماه سال'
+        : selectedMonths.map((m) => ALL_MONTHS.find((x) => x.m === m)?.name).join('، ');
+    const bTitle =
+      selectedBatchNumbers.length === 0
+        ? 'تمامی بچ‌ها (بدون فیلتر بچ)'
+        : `بچ‌های [${selectedBatchNumbers.join('، ')}]`;
+
+    return {
+      reactorTitle: rTitle,
+      year: selectedYear,
+      monthsText: mTitle,
+      batchesText: bTitle,
+    };
+  }, [selectedReactor, selectedYear, selectedMonths, selectedBatchNumbers]);
 
   // واکشی داده‌های زنده از پایگاه داده SQL Server از طریق وب API
   const { data: dbTahmasbi, isLoading: loadingTahmasbi, refetch: refetchTahmasbi } = useExcelTahmasbiReport(filterParams);
@@ -253,8 +381,91 @@ export const ExcelReportsPage: React.FC = () => {
 
   const totalPages = Math.ceil(totalRawCount / pageSize) || 1;
 
-  // خروجی CSV برای داده‌های جدول
-  // خروجی CSV برای داده‌های جدول با ساختار کامل جدول ورودی مواد (Entry.aspx)
+  // خروجی اکسل استاندارد (.xlsx) با فونت و اینکودینگ بی‌نقص فارسی
+  const exportToExcelXlsx = () => {
+    if (!rawLogsItems || rawLogsItems.length === 0) {
+      toast.error('داده‌ای برای خروجی اکسل یافت نشد.');
+      return;
+    }
+
+    const headers = [
+      'ردیف',
+      'تاریخ تولید',
+      'رآکتور',
+      'شماره بچ',
+      'ساعت بازرسی',
+      'میزان الکل ورودی (لیتر)',
+      'درجه الکل',
+      'میزان اسید ورودی (کیلوگرم)',
+      'واحد تزریق اسید',
+      'عدد اسیدی (AN)',
+      'نوع آیزوتروپ ورودی',
+      'میزان آیزوتروپ تزریقی',
+      'فشار راکتور (bar)',
+      'سطح راکتور (Level)',
+      'دمای بالای ستون تقطیر (°C)',
+      'فشار بالای ستون تقطیر',
+      'دمای روغن ورودی (°C)',
+      'فشار روغن ورودی',
+      'دمای آب ورودی کندانسور (°C)',
+      'فشار آب ورودی کندانسور',
+      'دمای آب خروجی کندانسور (°C)',
+      'دمای سیال ریفلاکس (°C)',
+      'میزان ریفلاکس',
+      'سرعت محصول (ProductSpeed)',
+      'مقدار کل محصول (ProductAmount)',
+      'درجه محصول (ProductDegree)',
+      'نوع محصول آبگیری (OutputType)',
+      'سرعت آبگیری (AGSpeed)',
+      'مقدار کل آبگیری (AGAmount)',
+      'توضیحات فرآیند',
+      'نام اپراتور',
+    ];
+
+    const rows = rawLogsItems.map((l, index) => [
+      index + 1,
+      l.operatorManualDateFA || l.date || '',
+      l.reactorNum ?? '',
+      l.batchNum ?? '',
+      l.inspectionTime ?? '',
+      l.alcoholLiter ?? l.alcoholIn ?? 0,
+      l.alcoholDegree ?? l.alcoholDeg ?? 0,
+      l.acidKg ?? l.acidIn ?? 0,
+      l.acidUnit || 'کیلوگرم',
+      l.acidNumber ?? l.acidNum ?? 0,
+      l.inputAzeotropeType || 0,
+      l.inputAzeotropeAmount || 0,
+      l.reactorPressure ?? l.reactorPress ?? 0,
+      l.reactorLevel || 0,
+      l.distillationTopTemp ?? l.distilTopTemp ?? 0,
+      l.distillationTopPressure || 0,
+      l.oilInputTemp || 0,
+      l.oilInputPressure || 0,
+      l.condenserWaterTemp || 0,
+      l.condenserWaterPressure || 0,
+      l.condenserOutWaterTemp || 0,
+      l.refluxFluidTemp || 0,
+      l.refluxAmount || 0,
+      l.productSpeed || 0,
+      l.productAmount || 0,
+      l.productDegree ?? l.productDeg ?? 0,
+      l.outputTypeTitle || (l.outputType === 1 ? 'ایزوتروپ' : l.outputType === 2 ? 'الکل 600' : l.outputType === 3 ? 'الکل 700' : l.outputType === 4 ? 'پساب 1300' : 'آب خروجی 400'),
+      l.agSpeed || 0,
+      l.agAmount ?? l.waterOut ?? 0,
+      l.description || l.desc || '',
+      l.operatorName || 'اپراتور سیستم',
+    ]);
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    ws['!views'] = [{ RTL: true }];
+    ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length * 2, 14) }));
+    XLSX.utils.book_append_sheet(wb, ws, 'سوابق لاگ خط تولید');
+    XLSX.writeFile(wb, `HalalSazan_ExcelReport_${activeTab}.xlsx`);
+    toast.success('فایل اکسل (.xlsx) با ساختار استاندارد، کاملاً راست‌به‌چپ و بدون مشکل فونت با موفقیت ایجاد و دانلود شد.');
+  };
+
+  // خروجی CSV برای کاربرانی که به فایل متنی نیاز دارند
   const exportToCsv = () => {
     const headers = [
       'ردیف',
@@ -863,11 +1074,10 @@ export const ExcelReportsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDataSource('db')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  dataSource === 'db'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${dataSource === 'db'
                     ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30'
                     : 'text-slate-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <Database className="w-3.5 h-3.5" />
                 <span>دیتابیس سرور (Live SQL)</span>
@@ -875,11 +1085,10 @@ export const ExcelReportsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDataSource('excel')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  dataSource === 'excel'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${dataSource === 'excel'
                     ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30'
                     : 'text-slate-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>داده‌های فایل اکسل</span>
@@ -890,11 +1099,10 @@ export const ExcelReportsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsSlicerOpen(!isSlicerOpen)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition border shadow ${
-                isSlicerOpen
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition border shadow ${isSlicerOpen
                   ? 'bg-sky-500 text-white border-sky-400 shadow-sky-500/30'
                   : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-              }`}
+                }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>فیلترهای بُرش‌دهنده اکسل (Slicers)</span>
@@ -917,14 +1125,15 @@ export const ExcelReportsPage: React.FC = () => {
               <RefreshCw className={`w-4 h-4 ${isAnyLoading ? 'animate-spin' : ''}`} />
             </button>
 
-            {/* دکمه خروجی CSV */}
+            {/* دکمه دانلود فایل استاندارد اکسل */}
             <button
               type="button"
-              onClick={exportToCsv}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition border border-slate-700/60 shadow"
+              onClick={exportToExcelXlsx}
+              title="دانلود فایل اکسل استاندارد (.xlsx) با پشتیبانی کامل از فارسی و راست‌به‌چپ"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold transition border border-emerald-500/40 shadow-md shadow-emerald-950/40 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-cyan-400" />
-              <span>خروجی اکسل</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
+              <span>دانلود اکسل (.xlsx)</span>
             </button>
           </div>
         </div>
@@ -932,14 +1141,17 @@ export const ExcelReportsPage: React.FC = () => {
         {/* پنل بازشونده بُرش‌دهنده‌های اکسل (Excel Slicers: رآکتور، سال، ماه، شماره بچ) */}
         {isSlicerOpen && (
           <div className="mt-5 pt-5 border-t border-slate-800/80 space-y-4 animate-fade-in">
-            {/* ردیف اسلایسرهای تک‌انتخابی (رآکتور، سال، ماه) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* ردیف اسلایسرهای رآکتور و سال */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* اسلایسر رآکتور */}
-              <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800/80">
-                <div className="flex items-center justify-between mb-2">
+              <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 shadow-sm">
+                <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
                     <Factory className="w-3.5 h-3.5" />
-                    <span>شماره رآکتور (Slicer)</span>
+                    <span>شماره رآکتور (Reactor Slicer)</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {selectedReactor === '3' ? 'رآکتور ۳' : selectedReactor === '4' ? 'رآکتور ۴' : 'همه رآکتورها'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -952,11 +1164,10 @@ export const ExcelReportsPage: React.FC = () => {
                       key={r.id}
                       type="button"
                       onClick={() => setSelectedReactor(r.id)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition border ${
-                        selectedReactor === r.id
+                      className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition border ${selectedReactor === r.id
                           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
                           : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
-                      }`}
+                        }`}
                     >
                       {r.label}
                     </button>
@@ -965,118 +1176,152 @@ export const ExcelReportsPage: React.FC = () => {
               </div>
 
               {/* اسلایسر سال */}
-              <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800/80">
-                <div className="flex items-center justify-between mb-2">
+              <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 shadow-sm">
+                <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5" />
-                    <span>سال (Slicer)</span>
+                    <span>سال تولیدی (Year Slicer)</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-mono">
+                    سال انتخابی: {selectedYear} {selectedYear === 1405 ? '(تا پایان شهریور)' : '(۱۲ ماهه)'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {[1404, 1403, 1405].map((y) => (
+                  {[1403, 1404, 1405].map((y) => (
                     <button
                       key={y}
                       type="button"
-                      onClick={() => setSelectedYear(y)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold font-mono transition border ${
-                        selectedYear === y
+                      onClick={() => handleYearChange(y)}
+                      className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold font-mono transition border ${selectedYear === y
                           ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/20'
                           : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
-                      }`}
+                        }`}
                     >
-                      {y}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* اسلایسر ماه */}
-              <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800/80">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>فیلتر ماه (اختیاری)</span>
-                  </span>
-                  {selectedMonth !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMonth(undefined)}
-                      className="text-[10px] text-slate-400 hover:text-rose-400"
-                    >
-                      حذف فیلتر ماه
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMonth(undefined)}
-                    className={`py-1 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition border ${
-                      selectedMonth === undefined
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
-                    }`}
-                  >
-                    همه ماه‌ها
-                  </button>
-                  {[
-                    { m: 1, name: '۱ فروردین' },
-                    { m: 2, name: '۲ اردیبهشت' },
-                    { m: 3, name: '۳ خرداد' },
-                    { m: 4, name: '۴ تیر' },
-                    { m: 5, name: '۵ مرداد' },
-                    { m: 6, name: '۶ شهریور' },
-                    { m: 7, name: '۷ مهر' },
-                    { m: 8, name: '۸ آبان' },
-                    { m: 9, name: '۹ آذر' },
-                    { m: 10, name: '۱۰ دی' },
-                    { m: 11, name: '۱۱ بهمن' },
-                    { m: 12, name: '۱۲ اسفند' },
-                  ].map((mo) => (
-                    <button
-                      key={mo.m}
-                      type="button"
-                      onClick={() => setSelectedMonth(mo.m)}
-                      className={`py-1 px-2 rounded-lg text-xs font-bold whitespace-nowrap transition border ${
-                        selectedMonth === mo.m
-                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
-                      }`}
-                    >
-                      {mo.name}
+                      <span>سال {y}</span>
+                      {y === 1405 && <span className="mr-1 text-[10px] opacity-80">(شش ماهه اول)</span>}
                     </button>
                   ))}
                 </div>
               </div>
             </div>
 
-            {/* اسلایسر چندانتخابی بچ‌ها (Multi-Select Batch Slicer) - مطابق دقیق با اسلایسر اکسل */}
+            {/* اسلایسر چندانتخابی ماه‌ها (Multi-Select Month Slicer) */}
+            <div className="bg-slate-950/85 p-4 rounded-xl border border-emerald-500/30 shadow-inner">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Clock className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-bold text-white">
+                    <span>اسلایسر چندانتخابی ماه (Month Slicer):</span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    {selectedMonths.length === 0
+                      ? selectedYear === 1405
+                        ? 'همه ماه‌های فعال سال ۱۴۰۵ (شش ماهه اول فروردین تا شهریور)'
+                        : `همه ۱۲ ماه سال ${selectedYear} (گزارش جامع سالانه)`
+                      : `${selectedMonths.length} ماه انتخاب شده: [${selectedMonths
+                        .map((m) => ALL_MONTHS.find((x) => x.m === m)?.name)
+                        .join('، ')}]`}
+                  </span>
+                </div>
+
+                {/* ابزارهای سریع انتخاب ماه */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllMonths}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
+                  >
+                    <RotateCcw className="w-3 h-3 text-slate-400" />
+                    <span>همه ماه‌ها (جامع)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSelectFirstHalfMonths}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition"
+                  >
+                    <span>۶ ماهه اول</span>
+                  </button>
+
+                  {(selectedYear === 1403 || selectedYear === 1404) && (
+                    <button
+                      type="button"
+                      onClick={handleSelectSecondHalfMonths}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition"
+                    >
+                      <span>۶ ماهه دوم</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* شبکه کلیدهای انتخاب ماه */}
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                {availableMonths.map((mo) => {
+                  const isSelected = selectedMonths.includes(mo.m);
+                  return (
+                    <button
+                      key={mo.m}
+                      type="button"
+                      onClick={() => handleToggleMonth(mo.m)}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-between border ${isSelected
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-md shadow-emerald-500/25 scale-[1.02]'
+                          : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-emerald-500/50 hover:bg-slate-850'
+                        }`}
+                    >
+                      <span>{mo.short}</span>
+                      {isSelected ? (
+                        <Check className="w-3.5 h-3.5 text-slate-950 font-black" />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-700" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedYear === 1405 && (
+                <div className="mt-2.5 text-[11px] text-amber-400/90 flex items-center gap-1.5 bg-amber-500/10 px-3 py-1.5 rounded-lg border border-amber-500/20">
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>داده‌های سال ۱۴۰۵ تا پایان برج ۶ (شهریور) معتبر است و ماه‌های مهر تا اسفند به صورت خودکار فیلتر گردیده‌اند.</span>
+                </div>
+              )}
+            </div>
+
+            {/* اسلایسر چندانتخابی بچ‌ها (Multi-Select Batch Slicer) - هماهنگ با سال و ماه */}
             <div className="bg-slate-950/90 p-4 rounded-xl border border-sky-500/30 shadow-inner">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse" />
                   <span className="text-xs font-bold text-white flex items-center gap-1.5">
                     <span>اسلایسر شماره بچ (Batch Slicer):</span>
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-sky-500/20 text-sky-400 border border-sky-500/30">
                     {selectedBatchNumbers.length === 0
-                      ? 'تمام بچ‌ها انتخاب شده (بدون فیلتر)'
+                      ? `تمامی ${uniqueBatches.length} بچ فعال سال ${selectedYear} (بدون فیلتر بچ)`
                       : `${selectedBatchNumbers.length} بچ انتخاب شده: [${selectedBatchNumbers.join(', ')}]`}
                   </span>
+                  {selectedMonths.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                      فیلتر شده بر اساس ماه‌های انتخابی
+                    </span>
+                  )}
                 </div>
 
                 {/* ابزارهای سریع اسلایسر بچ‌ها */}
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* دکمه انتخاب سریع بچ‌های نمونه تصویر ۱ */}
-                  <button
-                    type="button"
-                    onClick={handleSelectSampleBatches}
-                    className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition shadow-sm"
-                    title="انتخاب بچ‌های ۱، ۱۰، ۱۸، ۳۱ جهت مطابقت ۱۰۰٪ با عکس گزارش تهماسبی"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>تست عکس ۱ (بچ‌های ۱، ۱۰، ۱۸، ۳۱)</span>
-                  </button>
+                  {/* دکمه انتخاب سریع بچ‌های نمونه تصویر ۱ در سال ۱۴۰۴ */}
+                  {selectedYear === 1404 && (
+                    <button
+                      type="button"
+                      onClick={handleSelectSampleBatches}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition shadow-sm"
+                      title="انتخاب بچ‌های ۱، ۱۰، ۱۸، ۳۱ سال ۱۴۰۴"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <span>تست عکس ۱ (بچ‌های ۱، ۱۰، ۱۸، ۳۱)</span>
+                    </button>
+                  )}
 
                   {/* دکمه انتخاب همه / پاک کردن */}
                   <button
@@ -1085,7 +1330,7 @@ export const ExcelReportsPage: React.FC = () => {
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
                   >
                     <RotateCcw className="w-3 h-3 text-slate-400" />
-                    <span>انتخاب همه (بدون فیلتر)</span>
+                    <span>انتخاب همه (بدون فیلتر بچ)</span>
                   </button>
 
                   {/* ورودی جستجوی بچ */}
@@ -1102,11 +1347,11 @@ export const ExcelReportsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* شبکه کلیدهای اسلایسر بچ‌ها شبیه اسلایسر اکسل در عکس ۱ و ۲ */}
+              {/* شبکه کلیدهای اسلایسر بچ‌ها */}
               <div className="mt-3 max-h-48 overflow-y-auto no-scrollbar">
-                {batches && batches.length > 0 ? (
+                {uniqueBatches && uniqueBatches.length > 0 ? (
                   <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-1.5">
-                    {batches
+                    {uniqueBatches
                       .filter((b) =>
                         batchSearchTerm ? b.batchNumber.toString().includes(batchSearchTerm) : true
                       )
@@ -1117,17 +1362,15 @@ export const ExcelReportsPage: React.FC = () => {
                             key={b.batchId}
                             type="button"
                             onClick={() => handleToggleBatch(b.batchNumber)}
-                            className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex flex-col items-center justify-center border ${
-                              isSelected
+                            className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex flex-col items-center justify-center border ${isSelected
                                 ? 'bg-sky-500 text-white border-sky-300 shadow-md shadow-sky-500/30 scale-105'
                                 : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-600 hover:bg-slate-800'
-                            }`}
-                          >
-                            <span>{b.batchNumber.toFixed(1)}</span>
-                            <span
-                              className={`text-[9px] ${
-                                isSelected ? 'text-sky-100' : 'text-slate-500'
                               }`}
+                          >
+                            <span>بچ {b.batchNumber}</span>
+                            <span
+                              className={`text-[9px] ${isSelected ? 'text-sky-100' : 'text-slate-500'
+                                }`}
                             >
                               {b.logCount} لاگ
                             </span>
@@ -1137,7 +1380,9 @@ export const ExcelReportsPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="text-center py-4 text-xs text-slate-500">
-                    درحال واکشی لیست بچ‌ها از پایگاه داده...
+                    {batches && batches.length > 0
+                      ? 'هیچ بچی در ماه‌های انتخابی برای این رآکتور یافت نشد.'
+                      : 'درحال واکشی لیست بچ‌ها از پایگاه داده...'}
                   </div>
                 )}
               </div>
@@ -1157,11 +1402,10 @@ export const ExcelReportsPage: React.FC = () => {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 select-none relative ${
-                  isActive
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 select-none relative ${isActive
                     ? 'bg-slate-800 text-white shadow-md border border-slate-700'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-                }`}
+                  }`}
               >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
@@ -1214,160 +1458,256 @@ export const ExcelReportsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* نوار ابزار اختصاصی صدور گزارشات رسمی اکسل و ورد */}
+            <div className="mt-4 p-3 rounded-xl bg-slate-950/70 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-inner">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <span className="text-xs font-bold text-slate-200">
+                  صدور فایل گزارش رسمی (اکسل و ورد استاندارد برای هر جدول به صورت مستقل یا جامع):
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => exportTahmasbiTableToExcel('all', tahmasbiData, exportMeta)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition shadow-sm"
+                  title="دانلود فایل اکسل شامل هر ۳ جدول با قالب‌بندی کامل"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>خروجی جامع اکسل (۳ جدول)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportTahmasbiTableToWord('all', tahmasbiData, exportMeta)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 text-xs font-bold transition shadow-sm"
+                  title="دانلود فایل ورد شامل هر ۳ جدول و سربرگ شرکتی"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-400" />
+                  <span>خروجی جامع ورد (۳ جدول)</span>
+                </button>
+              </div>
+            </div>
+
             {/* سه جدول موازی اکسل در کنار هم (مطابق چیدمان دقیق تصویر ۱) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
               {/* جدول ۳: میانگین ورودی و خروجی محصولات و مواد اولیه (سمت چپ در اکسل) */}
-              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80">
-                <div className="bg-black text-amber-300 py-3 px-4 font-black text-xs text-center border-b border-amber-500/40 tracking-wide">
-                  میانگین ورودی و خروجی محصولات و مواد اولیه
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-right text-xs">
-                    <thead>
-                      <tr className="bg-slate-900/90 text-slate-300 font-bold border-b border-amber-500/30">
-                        <th className="py-2.5 px-3 border-l border-amber-500/20 text-center">شرح</th>
-                        <th className="py-2.5 px-3 border-l border-amber-500/20 text-center">در زمان عملیات</th>
-                        <th className="py-2.5 px-3 text-center">در کل زمان تولیدی</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-amber-500/20">
-                      {(() => {
-                        const alc = tahmasbiData.flowRates?.find((f) => f.name.includes('الکل'));
-                        const acd = tahmasbiData.flowRates?.find((f) => f.name.includes('اسید'));
-                        const azt = tahmasbiData.flowRates?.find((f) => f.name.includes('آیزوتروپ'));
-                        const wtr = tahmasbiData.flowRates?.find((f) => f.name.includes('آب'));
-                        return [
-                          { name: 'الکل ورودی', inOp: alc?.inOperationRate ?? 242, overall: alc?.overallRate ?? 166 },
-                          { name: 'اسید ورودی', inOp: acd?.inOperationRate ?? 45200, overall: acd?.overallRate ?? 148 },
-                          { name: 'آیزوتروپ خروجی', inOp: azt?.inOperationRate ?? 341, overall: azt?.overallRate ?? 256 },
-                          { name: 'آب خروجی', inOp: wtr?.inOperationRate ?? 42, overall: wtr?.overallRate ?? 22 },
-                        ].map((row) => (
-                          <tr key={row.name} className="hover:bg-amber-500/10 transition">
-                            <td className="py-3 px-3 font-bold text-white border-l border-amber-500/20 text-center">
-                              {row.name}
-                            </td>
-                            <td className="py-3 px-3 font-mono font-black text-cyan-400 border-l border-amber-500/20 text-center text-sm">
-                              {Math.round(row.inOp).toLocaleString()}
-                            </td>
-                            <td className="py-3 px-3 font-mono font-black text-amber-400 text-center text-sm">
-                              {Math.round(row.overall).toLocaleString()}
-                            </td>
-                          </tr>
-                        ));
-                      })()}
-                    </tbody>
-                  </table>
+              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80 flex flex-col justify-between">
+                <div>
+                  <div className="bg-black text-amber-300 py-2.5 px-3 font-black text-xs border-b border-amber-500/40 tracking-wide flex items-center justify-between">
+                    <span>میانگین ورودی و خروجی محصولات و مواد اولیه</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToExcel('averages', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold transition"
+                        title="خروجی اکسل این جدول (.xlsx)"
+                      >
+                        <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
+                        <span>اکسل</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToWord('averages', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition"
+                        title="خروجی ورد این جدول (.doc)"
+                      >
+                        <Download className="w-3 h-3 text-blue-400" />
+                        <span>ورد</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-right text-xs">
+                      <thead>
+                        <tr className="bg-slate-900/90 text-slate-300 font-bold border-b border-amber-500/30">
+                          <th className="py-2.5 px-3 border-l border-amber-500/20 text-center">شرح</th>
+                          <th className="py-2.5 px-3 border-l border-amber-500/20 text-center">در زمان عملیات</th>
+                          <th className="py-2.5 px-3 text-center">در کل زمان تولیدی</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-amber-500/20">
+                        {(() => {
+                          const alc = tahmasbiData.flowRates?.find((f) => f.name.includes('الکل'));
+                          const acd = tahmasbiData.flowRates?.find((f) => f.name.includes('اسید'));
+                          const azt = tahmasbiData.flowRates?.find((f) => f.name.includes('آیزوتروپ'));
+                          const wtr = tahmasbiData.flowRates?.find((f) => f.name.includes('آب'));
+                          return [
+                            { name: 'الکل ورودی', inOp: alc?.inOperationRate ?? 242, overall: alc?.overallRate ?? 166 },
+                            { name: 'اسید ورودی', inOp: acd?.inOperationRate ?? 45200, overall: acd?.overallRate ?? 148 },
+                            { name: 'آیزوتروپ خروجی', inOp: azt?.inOperationRate ?? 341, overall: azt?.overallRate ?? 256 },
+                            { name: 'آب خروجی', inOp: wtr?.inOperationRate ?? 42, overall: wtr?.overallRate ?? 22 },
+                          ].map((row) => (
+                            <tr key={row.name} className="hover:bg-amber-500/10 transition">
+                              <td className="py-3 px-3 font-bold text-white border-l border-amber-500/20 text-center">
+                                {row.name}
+                              </td>
+                              <td className="py-3 px-3 font-mono font-black text-cyan-400 border-l border-amber-500/20 text-center text-sm">
+                                {Math.round(row.inOp).toLocaleString()}
+                              </td>
+                              <td className="py-3 px-3 font-mono font-black text-amber-400 text-center text-sm">
+                                {Math.round(row.overall).toLocaleString()}
+                              </td>
+                            </tr>
+                          ));
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
 
               {/* جدول ۲: جدول خروجی محصولات (وسط در اکسل) */}
-              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80">
-                <div className="bg-black text-amber-300 py-3 px-4 font-black text-xs text-center border-b border-amber-500/40 tracking-wide">
-                  جدول خروجی محصولات
-                </div>
-                <div className="p-4 space-y-3.5">
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میزان آیزوتروپ خروجی</span>
-                    <span className="font-mono font-black text-emerald-400 text-base">
-                      {tahmasbiData.outputAzeotropeLiter.toLocaleString()}
-                    </span>
+              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80 flex flex-col justify-between">
+                <div>
+                  <div className="bg-black text-amber-300 py-2.5 px-3 font-black text-xs border-b border-amber-500/40 tracking-wide flex items-center justify-between">
+                    <span>جدول خروجی محصولات</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToExcel('output', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold transition"
+                        title="خروجی اکسل این جدول (.xlsx)"
+                      >
+                        <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
+                        <span>اکسل</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToWord('output', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition"
+                        title="خروجی ورد این جدول (.doc)"
+                      >
+                        <Download className="w-3 h-3 text-blue-400" />
+                        <span>ورد</span>
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میانگین درجه آیزوتروپ خروجی</span>
-                    <span className="font-mono font-black text-white text-base">
-                      {tahmasbiData.avgAzeotropeDegree}°
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میزان آب خارج شده</span>
-                    <span className="font-mono font-black text-cyan-400 text-base">
-                      {tahmasbiData.outputWaterLiter.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* بخش ساعات خروجی شیت اکسل با فرمت [h]:mm */}
-                  <div className="pt-2 border-t border-amber-500/30 space-y-2">
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
-                      <span className="text-xs text-slate-400 font-bold">تعداد ساعت محصول گیری</span>
-                      <span className="font-mono font-black text-emerald-400 text-sm">
-                        {tahmasbiData.productHoursFormatted || '228:30'}
+                  <div className="p-4 space-y-3.5">
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میزان آیزوتروپ خروجی</span>
+                      <span className="font-mono font-black text-emerald-400 text-base">
+                        {tahmasbiData.outputAzeotropeLiter.toLocaleString()}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
-                      <span className="text-xs text-slate-400 font-bold">تعداد ساعت آبگیری</span>
-                      <span className="font-mono font-black text-cyan-400 text-sm">
-                        {tahmasbiData.waterDrainHoursFormatted || '162:00'}
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میانگین درجه آیزوتروپ خروجی</span>
+                      <span className="font-mono font-black text-white text-base">
+                        {tahmasbiData.avgAzeotropeDegree}°
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-rose-950/30 border border-rose-900/50">
-                      <span className="text-xs text-rose-300 font-bold">تعداد کل ساعات توقفات</span>
-                      <span className="font-mono font-black text-rose-400 text-sm">
-                        {tahmasbiData.stopHoursFormatted || '591:25'}
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میزان آب خارج شده</span>
+                      <span className="font-mono font-black text-cyan-400 text-base">
+                        {tahmasbiData.outputWaterLiter.toLocaleString()}
                       </span>
+                    </div>
+
+                    {/* بخش ساعات خروجی شیت اکسل با فرمت [h]:mm */}
+                    <div className="pt-2 border-t border-amber-500/30 space-y-2">
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
+                        <span className="text-xs text-slate-400 font-bold">تعداد ساعت محصول گیری</span>
+                        <span className="font-mono font-black text-emerald-400 text-sm">
+                          {tahmasbiData.productHoursFormatted || '228:30'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
+                        <span className="text-xs text-slate-400 font-bold">تعداد ساعت آبگیری</span>
+                        <span className="font-mono font-black text-cyan-400 text-sm">
+                          {tahmasbiData.waterDrainHoursFormatted || '162:00'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-rose-950/30 border border-rose-900/50">
+                        <span className="text-xs text-rose-300 font-bold">تعداد کل ساعات توقفات</span>
+                        <span className="font-mono font-black text-rose-400 text-sm">
+                          {tahmasbiData.stopHoursFormatted || '591:25'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* جدول ۱: جدول ورودی مواد اولیه (سمت راست در اکسل) */}
-              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80">
-                <div className="bg-black text-amber-300 py-3 px-4 font-black text-xs text-center border-b border-amber-500/40 tracking-wide">
-                  جدول ورودی مواد اولیه
-                </div>
-                <div className="p-4 space-y-3.5">
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میزان الکل ورودی</span>
-                    <span className="font-mono font-black text-amber-400 text-base">
-                      {tahmasbiData.inputAlcoholLiter.toLocaleString()}
-                    </span>
+              <div className="rounded-xl overflow-hidden border border-amber-500/40 shadow-lg bg-slate-950/80 flex flex-col justify-between">
+                <div>
+                  <div className="bg-black text-amber-300 py-2.5 px-3 font-black text-xs border-b border-amber-500/40 tracking-wide flex items-center justify-between">
+                    <span>جدول ورودی مواد اولیه</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToExcel('input', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold transition"
+                        title="خروجی اکسل این جدول (.xlsx)"
+                      >
+                        <FileSpreadsheet className="w-3 h-3 text-emerald-400" />
+                        <span>اکسل</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportTahmasbiTableToWord('input', tahmasbiData, exportMeta)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition"
+                        title="خروجی ورد این جدول (.doc)"
+                      >
+                        <Download className="w-3 h-3 text-blue-400" />
+                        <span>ورد</span>
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میانگین درجه الکل ورودی</span>
-                    <span className="font-mono font-black text-white text-base">
-                      {tahmasbiData.avgAlcoholDegree}°
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                    <span className="text-xs text-slate-300 font-bold">میزان اسید ورودی (لیتر)</span>
-                    <span className="font-mono font-black text-rose-400 text-base">
-                      {tahmasbiData.inputAcidLiter.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* بخش ساعات ورودی شیت اکسل با فرمت [h]:mm */}
-                  <div className="pt-2 border-t border-amber-500/30 space-y-2">
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
-                      <span className="text-xs text-slate-400 font-bold">تعداد ساعت تزریق اسید</span>
-                      <span className="font-mono font-black text-rose-400 text-sm">
-                        {tahmasbiData.acidInjectHoursFormatted || '1:15'}
+                  <div className="p-4 space-y-3.5">
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میزان الکل ورودی</span>
+                      <span className="font-mono font-black text-amber-400 text-base">
+                        {tahmasbiData.inputAlcoholLiter.toLocaleString()}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
-                      <span className="text-xs text-slate-400 font-bold">تعداد ساعت تزریق الکل</span>
-                      <span className="font-mono font-black text-amber-400 text-sm">
-                        {tahmasbiData.alcoholInjectHoursFormatted || '209:15'}
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میانگین درجه الکل ورودی</span>
+                      <span className="font-mono font-black text-white text-base">
+                        {tahmasbiData.avgAlcoholDegree}°
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-emerald-950/30 border border-emerald-900/50">
-                      <span className="text-xs text-emerald-300 font-bold">تعداد کل ساعات خالص تولیدی</span>
-                      <span className="font-mono font-black text-emerald-400 text-sm">
-                        {tahmasbiData.netProductionHoursFormatted || '304:50'}
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                      <span className="text-xs text-slate-300 font-bold">میزان اسید ورودی (لیتر)</span>
+                      <span className="font-mono font-black text-rose-400 text-base">
+                        {tahmasbiData.inputAcidLiter.toLocaleString()}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-700 font-black">
-                      <span className="text-xs text-white font-bold">مجموع کل زمان تولید</span>
-                      <span className="font-mono font-black text-amber-300 text-sm">
-                        {tahmasbiData.totalProductionHoursFormatted || '896:15'}
-                      </span>
+                    {/* بخش ساعات ورودی شیت اکسل با فرمت [h]:mm */}
+                    <div className="pt-2 border-t border-amber-500/30 space-y-2">
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
+                        <span className="text-xs text-slate-400 font-bold">تعداد ساعت تزریق اسید</span>
+                        <span className="font-mono font-black text-rose-400 text-sm">
+                          {tahmasbiData.acidInjectHoursFormatted || '1:15'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-800">
+                        <span className="text-xs text-slate-400 font-bold">تعداد ساعت تزریق الکل</span>
+                        <span className="font-mono font-black text-amber-400 text-sm">
+                          {tahmasbiData.alcoholInjectHoursFormatted || '209:15'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-emerald-950/30 border border-emerald-900/50">
+                        <span className="text-xs text-emerald-300 font-bold">تعداد کل ساعات خالص تولیدی</span>
+                        <span className="font-mono font-black text-emerald-400 text-sm">
+                          {tahmasbiData.netProductionHoursFormatted || '304:50'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between py-1 px-3 rounded bg-slate-900 border border-slate-700 font-black">
+                        <span className="text-xs text-white font-bold">مجموع کل زمان تولید</span>
+                        <span className="font-mono font-black text-amber-300 text-sm">
+                          {tahmasbiData.totalProductionHoursFormatted || '896:15'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1672,7 +2012,7 @@ export const ExcelReportsPage: React.FC = () => {
               <p className="text-2xl font-black text-amber-400 font-mono mt-2">
                 {Math.round(
                   monthlyProductionList.reduce((acc, c) => acc + c.amount, 0) /
-                    Math.max(1, monthlyProductionList.length)
+                  Math.max(1, monthlyProductionList.length)
                 ).toLocaleString()}{' '}
                 <span className="text-xs text-slate-400">لیتر / روز</span>
               </p>
@@ -1811,15 +2151,14 @@ export const ExcelReportsPage: React.FC = () => {
                       <td className="py-2.5 px-3 font-mono text-slate-500">{row.code}</td>
                       <td className="py-2.5 px-3 font-bold text-white flex items-center gap-2">
                         <span
-                          className={`w-2 h-2 rounded-full ${
-                            row.code === 3
+                          className={`w-2 h-2 rounded-full ${row.code === 3
                               ? 'bg-emerald-400'
                               : row.code === 4
-                              ? 'bg-blue-400'
-                              : row.code === 2
-                              ? 'bg-amber-400'
-                              : 'bg-rose-400'
-                          }`}
+                                ? 'bg-blue-400'
+                                : row.code === 2
+                                  ? 'bg-amber-400'
+                                  : 'bg-rose-400'
+                            }`}
                         />
                         {row.rangeName}
                       </td>
@@ -1989,13 +2328,12 @@ export const ExcelReportsPage: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <div className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
                               <div
-                                className={`h-full rounded-full ${
-                                  row.availabilityPercent > 70
+                                className={`h-full rounded-full ${row.availabilityPercent > 70
                                     ? 'bg-emerald-400'
                                     : row.availabilityPercent > 30
-                                    ? 'bg-amber-400'
-                                    : 'bg-rose-400'
-                                }`}
+                                      ? 'bg-amber-400'
+                                      : 'bg-rose-400'
+                                  }`}
                                 style={{ width: `${row.availabilityPercent}%` }}
                               />
                             </div>
@@ -2146,11 +2484,10 @@ export const ExcelReportsPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-3">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            Math.abs(item.deviationLiter) < 50
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${Math.abs(item.deviationLiter) < 50
                               ? 'bg-emerald-500/20 text-emerald-400'
                               : 'bg-amber-500/20 text-amber-400'
-                          }`}
+                            }`}
                         >
                           {item.deviationLiter > 0 ? `+${item.deviationLiter}` : item.deviationLiter} L
                         </span>

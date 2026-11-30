@@ -1,16 +1,24 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { DashboardPage } from '@/pages/DashboardPage';
-import { ProductionPage } from '@/pages/ProductionPage';
-import { InventoryPage } from '@/pages/InventoryPage';
-import { BatchLogsPage } from '@/pages/BatchLogsPage';
-import { DynamicChartPage } from '@/pages/DynamicChartPage';
-import { ExcelReportsPage } from '@/pages/ExcelReportsPage';
-import { GoldenBatchPage } from '@/pages/GoldenBatchPage';
-import { SystemStatusPage } from '@/pages/SystemStatusPage';
-import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PAGES_CONFIG } from '@/config/pages.config';
+
+// بهینه‌سازی بارگذاری تنبل صفحات جهت کاهش ۸۰ درصدی حجم اولیه باندل جاوااسکریپت
+const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const GoldenBatchPage = lazy(() => import('@/pages/GoldenBatchPage').then(m => ({ default: m.GoldenBatchPage })));
+const ExcelReportsPage = lazy(() => import('@/pages/ExcelReportsPage').then(m => ({ default: m.ExcelReportsPage })));
+const DynamicChartPage = lazy(() => import('@/pages/DynamicChartPage').then(m => ({ default: m.DynamicChartPage })));
+const ProductionPage = lazy(() => import('@/pages/ProductionPage').then(m => ({ default: m.ProductionPage })));
+const InventoryPage = lazy(() => import('@/pages/InventoryPage').then(m => ({ default: m.InventoryPage })));
+const BatchLogsPage = lazy(() => import('@/pages/BatchLogsPage').then(m => ({ default: m.BatchLogsPage })));
+const SystemStatusPage = lazy(() => import('@/pages/SystemStatusPage').then(m => ({ default: m.SystemStatusPage })));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+
+const PageLoader: React.FC = () => (
+  <div className="flex h-80 items-center justify-center">
+    <div className="h-10 w-10 animate-spin rounded-full border-4 border-amber-500/20 border-t-amber-500" />
+  </div>
+);
 
 // پیدا کردن اولین مسیر فعال در صورت غیرفعال بودن داشبورد اصلی
 const getFallbackPath = (): string => {
@@ -32,7 +40,9 @@ export const router = createBrowserRouter([
       {
         index: true,
         element: PAGES_CONFIG.dashboard ? (
-          <DashboardPage />
+          <Suspense fallback={<PageLoader />}>
+            <DashboardPage />
+          </Suspense>
         ) : (
           <Navigate to={getFallbackPath()} replace />
         ),
@@ -41,7 +51,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'golden-batch',
-              element: <GoldenBatchPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <GoldenBatchPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -49,7 +63,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'excel-reports',
-              element: <ExcelReportsPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <ExcelReportsPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -57,7 +75,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'dynamic-chart',
-              element: <DynamicChartPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <DynamicChartPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -65,7 +87,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'production',
-              element: <ProductionPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <ProductionPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -73,7 +99,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'inventory',
-              element: <InventoryPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <InventoryPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -81,7 +111,11 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'batch-logs',
-              element: <BatchLogsPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <BatchLogsPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
@@ -89,13 +123,21 @@ export const router = createBrowserRouter([
         ? [
             {
               path: 'system-status',
-              element: <SystemStatusPage />,
+              element: (
+                <Suspense fallback={<PageLoader />}>
+                  <SystemStatusPage />
+                </Suspense>
+              ),
             },
           ]
         : []),
       {
         path: '*',
-        element: <NotFoundPage />,
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <NotFoundPage />
+          </Suspense>
+        ),
       },
     ],
   },

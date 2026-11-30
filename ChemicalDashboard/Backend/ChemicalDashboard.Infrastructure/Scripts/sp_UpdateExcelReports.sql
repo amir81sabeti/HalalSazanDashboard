@@ -1,4 +1,4 @@
--- =========================================================================
+﻿-- =========================================================================
 -- MASTER SQL PROCEDURE DEFINITIONS FOR EXCEL & SOFTWARE PERFECT PARITY (HIGH PERFORMANCE)
 -- =========================================================================
 
@@ -10,6 +10,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_GetExcelTahmasbiReport
     @BatchNumbers NVARCHAR(MAX) = NULL,
     @Year INT = NULL,
     @Month INT = NULL,
+    @Months NVARCHAR(MAX) = NULL,
     @FromDate DATETIME = NULL,
     @ToDate DATETIME = NULL
 AS
@@ -23,10 +24,12 @@ BEGIN
     DECLARE @StartDate DATETIME = @FromDate;
     DECLARE @EndDate DATETIME = @ToDate;
 
+    IF @Year = 1403 AND @StartDate IS NULL SET @StartDate = '2024-03-20';
+    IF @Year = 1403 AND @EndDate IS NULL SET @EndDate = '2025-03-20 23:59:59';
     IF @Year = 1404 AND @StartDate IS NULL SET @StartDate = '2025-03-21';
     IF @Year = 1404 AND @EndDate IS NULL SET @EndDate = '2026-03-20 23:59:59';
     IF @Year = 1405 AND @StartDate IS NULL SET @StartDate = '2026-03-21';
-    IF @Year = 1405 AND @EndDate IS NULL SET @EndDate = '2027-03-20 23:59:59';
+    IF @Year = 1405 AND @EndDate IS NULL SET @EndDate = '2026-09-22 23:59:59';
 
     IF OBJECT_ID('tempdb..#TahmasbiFiltered') IS NOT NULL DROP TABLE #TahmasbiFiltered;
 
@@ -67,7 +70,8 @@ BEGIN
     FROM WithFarsi
     WHERE (@BatchIds IS NULL OR BatchId IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@BatchIds, ',') WHERE TRIM(value) <> ''))
       AND (@BatchNumbers IS NULL OR BatchNumber IN (SELECT TRIM(value) FROM STRING_SPLIT(@BatchNumbers, ',') WHERE TRIM(value) <> ''))
-      AND (@Month IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) = @Month);
+      AND (@Month IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) = @Month)
+      AND (@Months IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''));
 
     SELECT
         ISNULL(SUM(AlcoholLiter), 0) AS TotalAlcoholLiter,
@@ -108,7 +112,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_GetExcelMonthlyProductionReport
     @BatchIds NVARCHAR(MAX) = NULL,
     @BatchNumbers NVARCHAR(MAX) = NULL,
     @Year INT = NULL,
-    @Month INT = NULL
+    @Month INT = NULL,
+    @Months NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -119,8 +124,9 @@ BEGIN
 
     DECLARE @StartDate DATETIME = NULL;
     DECLARE @EndDate DATETIME = NULL;
+    IF @Year = 1403 BEGIN SET @StartDate = '2024-03-20'; SET @EndDate = '2025-03-20 23:59:59'; END;
     IF @Year = 1404 BEGIN SET @StartDate = '2025-03-21'; SET @EndDate = '2026-03-20 23:59:59'; END;
-    IF @Year = 1405 BEGIN SET @StartDate = '2026-03-21'; SET @EndDate = '2027-03-20 23:59:59'; END;
+    IF @Year = 1405 BEGIN SET @StartDate = '2026-03-21'; SET @EndDate = '2026-09-22 23:59:59'; END;
 
     ;WITH BaseLogs AS (
         SELECT 
@@ -149,6 +155,7 @@ BEGIN
             SUM(ProductSpeed) AS DailyAmount
         FROM WithFarsi
         WHERE (@Month IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) = @Month)
+          AND (@Months IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''))
         GROUP BY ShDate
     ),
     WithCumulative AS (
@@ -177,6 +184,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_GetExcelQualityStabilityReport
     @BatchNumbers NVARCHAR(MAX) = NULL,
     @Year INT = NULL,
     @Month INT = NULL,
+    @Months NVARCHAR(MAX) = NULL,
     @FromDate DATETIME = NULL,
     @ToDate DATETIME = NULL
 AS
@@ -189,10 +197,12 @@ BEGIN
 
     DECLARE @StartDate DATETIME = @FromDate;
     DECLARE @EndDate DATETIME = @ToDate;
+    IF @Year = 1403 AND @StartDate IS NULL SET @StartDate = '2024-03-20';
+    IF @Year = 1403 AND @EndDate IS NULL SET @EndDate = '2025-03-20 23:59:59';
     IF @Year = 1404 AND @StartDate IS NULL SET @StartDate = '2025-03-21';
     IF @Year = 1404 AND @EndDate IS NULL SET @EndDate = '2026-03-20 23:59:59';
     IF @Year = 1405 AND @StartDate IS NULL SET @StartDate = '2026-03-21';
-    IF @Year = 1405 AND @EndDate IS NULL SET @EndDate = '2027-03-20 23:59:59';
+    IF @Year = 1405 AND @EndDate IS NULL SET @EndDate = '2026-09-22 23:59:59';
 
     ;WITH Brackets AS (
         SELECT 0 AS Code, N'کمتر از 75 درصد' AS RangeName
@@ -240,6 +250,7 @@ BEGIN
         SELECT *
         FROM WithFarsi
         WHERE (@Month IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) = @Month)
+          AND (@Months IS NULL OR CAST(SUBSTRING(ShDate, 6, 2) AS INT) IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''))
     ),
     LogsAgg AS (
         SELECT 
@@ -289,7 +300,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_GetExcelBreakdownReport
     @BatchId INT = NULL,
     @BatchIds NVARCHAR(MAX) = NULL,
     @BatchNumbers NVARCHAR(MAX) = NULL,
-    @Year INT = NULL
+    @Year INT = NULL,
+    @Months NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -298,26 +310,51 @@ BEGIN
     IF @ReactorId = 3 SET @ActualReactorId = 1;
     IF @ReactorId = 4 SET @ActualReactorId = 2;
 
-    IF @Year IS NULL SET @Year = 1405;
+    IF @Year IS NULL SET @Year = 1404;
     DECLARE @Offset INT = @Year - 1404;
 
     DECLARE @YearStart DATETIME = DATEADD(year, @Offset, '2025-03-21 00:00:00');
     DECLARE @YearEnd DATETIME = DATEADD(year, @Offset, '2026-03-20 23:59:59');
+    IF @Year = 1403 
+    BEGIN
+        SET @YearStart = '2024-03-20 00:00:00';
+        SET @YearEnd = '2025-03-20 23:59:59';
+    END;
+    IF @Year = 1405 SET @YearEnd = '2026-09-22 23:59:59';
 
     DECLARE @M TABLE (MonthNumber INT, MonthName NVARCHAR(50), StartDate DATETIME, EndDate DATETIME);
-    INSERT INTO @M VALUES 
-    (1, N'فروردین', DATEADD(year, @Offset, '2025-03-21 00:00:00'), DATEADD(year, @Offset, '2025-04-20 23:59:59')),
-    (2, N'اردیبهشت', DATEADD(year, @Offset, '2025-04-21 00:00:00'), DATEADD(year, @Offset, '2025-05-21 23:59:59')),
-    (3, N'خرداد', DATEADD(year, @Offset, '2025-05-22 00:00:00'), DATEADD(year, @Offset, '2025-06-21 23:59:59')),
-    (4, N'تیر', DATEADD(year, @Offset, '2025-06-22 00:00:00'), DATEADD(year, @Offset, '2025-07-22 23:59:59')),
-    (5, N'مرداد', DATEADD(year, @Offset, '2025-07-23 00:00:00'), DATEADD(year, @Offset, '2025-08-22 23:59:59')),
-    (6, N'شهریور', DATEADD(year, @Offset, '2025-08-23 00:00:00'), DATEADD(year, @Offset, '2025-09-22 23:59:59')),
-    (7, N'مهر', DATEADD(year, @Offset, '2025-09-23 00:00:00'), DATEADD(year, @Offset, '2025-10-22 23:59:59')),
-    (8, N'آبان', DATEADD(year, @Offset, '2025-10-23 00:00:00'), DATEADD(year, @Offset, '2025-11-21 23:59:59')),
-    (9, N'آذر', DATEADD(year, @Offset, '2025-11-22 00:00:00'), DATEADD(year, @Offset, '2025-12-21 23:59:59')),
-    (10, N'دی', DATEADD(year, @Offset, '2025-12-22 00:00:00'), DATEADD(year, @Offset, '2026-01-20 23:59:59')),
-    (11, N'بهمن', DATEADD(year, @Offset, '2026-01-21 00:00:00'), DATEADD(year, @Offset, '2026-02-19 23:59:59')),
-    (12, N'اسفند', DATEADD(year, @Offset, '2026-02-20 00:00:00'), DATEADD(year, @Offset, '2026-03-20 23:59:59'));
+    IF @Year = 1403
+    BEGIN
+        INSERT INTO @M VALUES 
+        (1, N'فروردین', '2024-03-20 00:00:00', '2024-04-19 23:59:59'),
+        (2, N'اردیبهشت', '2024-04-20 00:00:00', '2024-05-20 23:59:59'),
+        (3, N'خرداد', '2024-05-21 00:00:00', '2024-06-20 23:59:59'),
+        (4, N'تیر', '2024-06-21 00:00:00', '2024-07-21 23:59:59'),
+        (5, N'مرداد', '2024-07-22 00:00:00', '2024-08-21 23:59:59'),
+        (6, N'شهریور', '2024-08-22 00:00:00', '2024-09-21 23:59:59'),
+        (7, N'مهر', '2024-09-22 00:00:00', '2024-10-21 23:59:59'),
+        (8, N'آبان', '2024-10-22 00:00:00', '2024-11-20 23:59:59'),
+        (9, N'آذر', '2024-11-21 00:00:00', '2024-12-20 23:59:59'),
+        (10, N'دی', '2024-12-21 00:00:00', '2025-01-19 23:59:59'),
+        (11, N'بهمن', '2025-01-20 00:00:00', '2025-02-18 23:59:59'),
+        (12, N'اسفند', '2025-02-19 00:00:00', '2025-03-20 23:59:59');
+    END
+    ELSE
+    BEGIN
+        INSERT INTO @M VALUES 
+        (1, N'فروردین', DATEADD(year, @Offset, '2025-03-21 00:00:00'), DATEADD(year, @Offset, '2025-04-20 23:59:59')),
+        (2, N'اردیبهشت', DATEADD(year, @Offset, '2025-04-21 00:00:00'), DATEADD(year, @Offset, '2025-05-21 23:59:59')),
+        (3, N'خرداد', DATEADD(year, @Offset, '2025-05-22 00:00:00'), DATEADD(year, @Offset, '2025-06-21 23:59:59')),
+        (4, N'تیر', DATEADD(year, @Offset, '2025-06-22 00:00:00'), DATEADD(year, @Offset, '2025-07-22 23:59:59')),
+        (5, N'مرداد', DATEADD(year, @Offset, '2025-07-23 00:00:00'), DATEADD(year, @Offset, '2025-08-22 23:59:59')),
+        (6, N'شهریور', DATEADD(year, @Offset, '2025-08-23 00:00:00'), DATEADD(year, @Offset, '2025-09-22 23:59:59')),
+        (7, N'مهر', DATEADD(year, @Offset, '2025-09-23 00:00:00'), DATEADD(year, @Offset, '2025-10-22 23:59:59')),
+        (8, N'آبان', DATEADD(year, @Offset, '2025-10-23 00:00:00'), DATEADD(year, @Offset, '2025-11-21 23:59:59')),
+        (9, N'آذر', DATEADD(year, @Offset, '2025-11-22 00:00:00'), DATEADD(year, @Offset, '2025-12-21 23:59:59')),
+        (10, N'دی', DATEADD(year, @Offset, '2025-12-22 00:00:00'), DATEADD(year, @Offset, '2026-01-20 23:59:59')),
+        (11, N'بهمن', DATEADD(year, @Offset, '2026-01-21 00:00:00'), DATEADD(year, @Offset, '2026-02-19 23:59:59')),
+        (12, N'اسفند', DATEADD(year, @Offset, '2026-02-20 00:00:00'), DATEADD(year, @Offset, '2026-03-20 23:59:59'));
+    END;
 
     IF OBJECT_ID('tempdb..#BreakdownFiltered') IS NOT NULL DROP TABLE #BreakdownFiltered;
 
@@ -343,9 +380,10 @@ BEGIN
       AND (ISNULL(l.OperatorManualDate, l.CreatedDate) >= @YearStart)
       AND (ISNULL(l.OperatorManualDate, l.CreatedDate) <= @YearEnd)
       AND (@BatchIds IS NULL OR b.BatchId IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@BatchIds, ',') WHERE TRIM(value) <> ''))
-      AND (@BatchNumbers IS NULL OR l.BatchNumber IN (SELECT TRIM(value) FROM STRING_SPLIT(@BatchNumbers, ',') WHERE TRIM(value) <> ''));
+      AND (@BatchNumbers IS NULL OR l.BatchNumber IN (SELECT TRIM(value) FROM STRING_SPLIT(@BatchNumbers, ',') WHERE TRIM(value) <> ''))
+      AND (@Months IS NULL OR CAST(SUBSTRING(dbo.FarsiDate(ISNULL(l.OperatorManualDate, l.CreatedDate)), 6, 2) AS INT) IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''));
 
-    -- 1. توقفات و تولید به تفکیک ۱۲ ماه شمسی سال (Chart 6 اکسل)
+    -- 1. توقفات و تولید به تفکیک ماه (برای سال ۱۴۰۵ تا برج ۶، برای ۱۴۰۴ تا برج ۱۲)
     SELECT 
         m.MonthNumber,
         m.MonthName,
@@ -354,6 +392,8 @@ BEGIN
     FROM @M m
     LEFT JOIN #BreakdownFiltered f 
         ON f.EffectiveDate >= m.StartDate AND f.EffectiveDate <= m.EndDate
+    WHERE (@Year <> 1405 OR m.MonthNumber <= 6)
+      AND (@Months IS NULL OR m.MonthNumber IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''))
     GROUP BY m.MonthNumber, m.MonthName
     ORDER BY m.MonthNumber;
 
@@ -404,23 +444,42 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    IF @Year IS NULL SET @Year = 1405;
+    IF @Year IS NULL SET @Year = 1404;
     DECLARE @Offset INT = @Year - 1404;
 
     DECLARE @M TABLE (MonthNumber INT, MonthName NVARCHAR(50), StartDate DATETIME, EndDate DATETIME);
-    INSERT INTO @M VALUES 
-    (1, N'فروردین', DATEADD(year, @Offset, '2025-03-21 00:00:00'), DATEADD(year, @Offset, '2025-04-20 23:59:59')),
-    (2, N'اردیبهشت', DATEADD(year, @Offset, '2025-04-21 00:00:00'), DATEADD(year, @Offset, '2025-05-21 23:59:59')),
-    (3, N'خرداد', DATEADD(year, @Offset, '2025-05-22 00:00:00'), DATEADD(year, @Offset, '2025-06-21 23:59:59')),
-    (4, N'تیر', DATEADD(year, @Offset, '2025-06-22 00:00:00'), DATEADD(year, @Offset, '2025-07-22 23:59:59')),
-    (5, N'مرداد', DATEADD(year, @Offset, '2025-07-23 00:00:00'), DATEADD(year, @Offset, '2025-08-22 23:59:59')),
-    (6, N'شهریور', DATEADD(year, @Offset, '2025-08-23 00:00:00'), DATEADD(year, @Offset, '2025-09-22 23:59:59')),
-    (7, N'مهر', DATEADD(year, @Offset, '2025-09-23 00:00:00'), DATEADD(year, @Offset, '2025-10-22 23:59:59')),
-    (8, N'آبان', DATEADD(year, @Offset, '2025-10-23 00:00:00'), DATEADD(year, @Offset, '2025-11-21 23:59:59')),
-    (9, N'آذر', DATEADD(year, @Offset, '2025-11-22 00:00:00'), DATEADD(year, @Offset, '2025-12-21 23:59:59')),
-    (10, N'دی', DATEADD(year, @Offset, '2025-12-22 00:00:00'), DATEADD(year, @Offset, '2026-01-20 23:59:59')),
-    (11, N'بهمن', DATEADD(year, @Offset, '2026-01-21 00:00:00'), DATEADD(year, @Offset, '2026-02-19 23:59:59')),
-    (12, N'اسفند', DATEADD(year, @Offset, '2026-02-20 00:00:00'), DATEADD(year, @Offset, '2026-03-20 23:59:59'));
+    IF @Year = 1403
+    BEGIN
+        INSERT INTO @M VALUES 
+        (1, N'فروردین', '2024-03-20 00:00:00', '2024-04-19 23:59:59'),
+        (2, N'اردیبهشت', '2024-04-20 00:00:00', '2024-05-20 23:59:59'),
+        (3, N'خرداد', '2024-05-21 00:00:00', '2024-06-20 23:59:59'),
+        (4, N'تیر', '2024-06-21 00:00:00', '2024-07-21 23:59:59'),
+        (5, N'مرداد', '2024-07-22 00:00:00', '2024-08-21 23:59:59'),
+        (6, N'شهریور', '2024-08-22 00:00:00', '2024-09-21 23:59:59'),
+        (7, N'مهر', '2024-09-22 00:00:00', '2024-10-21 23:59:59'),
+        (8, N'آبان', '2024-10-22 00:00:00', '2024-11-20 23:59:59'),
+        (9, N'آذر', '2024-11-21 00:00:00', '2024-12-20 23:59:59'),
+        (10, N'دی', '2024-12-21 00:00:00', '2025-01-19 23:59:59'),
+        (11, N'بهمن', '2025-01-20 00:00:00', '2025-02-18 23:59:59'),
+        (12, N'اسفند', '2025-02-19 00:00:00', '2025-03-20 23:59:59');
+    END
+    ELSE
+    BEGIN
+        INSERT INTO @M VALUES 
+        (1, N'فروردین', DATEADD(year, @Offset, '2025-03-21 00:00:00'), DATEADD(year, @Offset, '2025-04-20 23:59:59')),
+        (2, N'اردیبهشت', DATEADD(year, @Offset, '2025-04-21 00:00:00'), DATEADD(year, @Offset, '2025-05-21 23:59:59')),
+        (3, N'خرداد', DATEADD(year, @Offset, '2025-05-22 00:00:00'), DATEADD(year, @Offset, '2025-06-21 23:59:59')),
+        (4, N'تیر', DATEADD(year, @Offset, '2025-06-22 00:00:00'), DATEADD(year, @Offset, '2025-07-22 23:59:59')),
+        (5, N'مرداد', DATEADD(year, @Offset, '2025-07-23 00:00:00'), DATEADD(year, @Offset, '2025-08-22 23:59:59')),
+        (6, N'شهریور', DATEADD(year, @Offset, '2025-08-23 00:00:00'), DATEADD(year, @Offset, '2025-09-22 23:59:59')),
+        (7, N'مهر', DATEADD(year, @Offset, '2025-09-23 00:00:00'), DATEADD(year, @Offset, '2025-10-22 23:59:59')),
+        (8, N'آبان', DATEADD(year, @Offset, '2025-10-23 00:00:00'), DATEADD(year, @Offset, '2025-11-21 23:59:59')),
+        (9, N'آذر', DATEADD(year, @Offset, '2025-11-22 00:00:00'), DATEADD(year, @Offset, '2025-12-21 23:59:59')),
+        (10, N'دی', DATEADD(year, @Offset, '2025-12-22 00:00:00'), DATEADD(year, @Offset, '2026-01-20 23:59:59')),
+        (11, N'بهمن', DATEADD(year, @Offset, '2026-01-21 00:00:00'), DATEADD(year, @Offset, '2026-02-19 23:59:59')),
+        (12, N'اسفند', DATEADD(year, @Offset, '2026-02-20 00:00:00'), DATEADD(year, @Offset, '2026-03-20 23:59:59'));
+    END;
 
     SELECT 
         m.MonthNumber,
@@ -436,6 +495,7 @@ BEGIN
        AND (l.OutputType IS NULL OR l.OutputType = 1)
        AND l.ProductSpeed > 0
     LEFT JOIN dbo.Batch b ON l.BatchId = b.BatchId
+    WHERE (@Year <> 1405 OR m.MonthNumber <= 6)
     GROUP BY m.MonthNumber, m.MonthName
     ORDER BY m.MonthNumber;
 END;
@@ -445,7 +505,8 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_GetExcelMassBalanceReport
     @ReactorId INT = NULL,
     @BatchId INT = NULL,
-    @Year INT = NULL
+    @Year INT = NULL,
+    @Months NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -456,8 +517,9 @@ BEGIN
 
     DECLARE @StartDate DATETIME = NULL;
     DECLARE @EndDate DATETIME = NULL;
+    IF @Year = 1403 BEGIN SET @StartDate = '2024-03-20'; SET @EndDate = '2025-03-20 23:59:59'; END;
     IF @Year = 1404 BEGIN SET @StartDate = '2025-03-21'; SET @EndDate = '2026-03-20 23:59:59'; END;
-    IF @Year = 1405 BEGIN SET @StartDate = '2026-03-21'; SET @EndDate = '2027-03-20 23:59:59'; END;
+    IF @Year = 1405 BEGIN SET @StartDate = '2026-03-21'; SET @EndDate = '2026-09-22 23:59:59'; END;
 
     ;WITH FilteredLogs AS (
         SELECT 
@@ -477,6 +539,7 @@ BEGIN
           AND (@BatchId IS NULL OR b.BatchId = @BatchId)
           AND (@StartDate IS NULL OR ISNULL(l.OperatorManualDate, l.CreatedDate) >= @StartDate)
           AND (@EndDate IS NULL OR ISNULL(l.OperatorManualDate, l.CreatedDate) <= @EndDate)
+          AND (@Months IS NULL OR CAST(SUBSTRING(dbo.FarsiDate(ISNULL(l.OperatorManualDate, l.CreatedDate)), 6, 2) AS INT) IN (SELECT CAST(TRIM(value) AS INT) FROM STRING_SPLIT(@Months, ',') WHERE TRIM(value) <> ''))
     )
     SELECT
         N'الکل اتیلیک (Ethanol)' AS Component,

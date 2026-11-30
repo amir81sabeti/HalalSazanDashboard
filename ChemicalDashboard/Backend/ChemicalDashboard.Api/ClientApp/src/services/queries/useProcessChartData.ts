@@ -71,6 +71,7 @@ export const useBatches = (reactorId?: number) => {
       return response.data.data;
     },
     staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -92,5 +93,6 @@ export const useProcessChartData = (filter: ChartFilterParams) => {
       return response.data.data;
     },
     staleTime: 30 * 1000,
+    placeholderData: (prev) => prev,
   });
 };

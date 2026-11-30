@@ -11,6 +11,7 @@ public sealed class ChartFilterRequestDto
     public string? BatchNumbers { get; set; }
     public int? Year { get; set; }
     public int? Month { get; set; }
+    public string? Months { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
     public string? FromDateShamsi { get; set; }

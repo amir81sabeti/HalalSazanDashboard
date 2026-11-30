@@ -16,6 +16,9 @@ public static class DependencyInjection
     /// <returns>مجموعه سرویس‌ها جهت زنجیره‌سازی</returns>
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
+        // ثبت کش حافظه با کارایی فوق‌العاده بالا جهت پاسخ‌دهی آنی به فیلترها (MemoryCache)
+        services.AddMemoryCache();
+
         // ثبت سرویس تست با طول عمر Scoped (به ازای هر درخواست HTTP)
         services.AddScoped<ITestService, TestService>();
         services.AddScoped<IProcessChartService, ProcessChartService>();

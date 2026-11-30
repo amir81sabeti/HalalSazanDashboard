@@ -110,6 +110,7 @@ export const useGoldenBatchData = (filter: GoldenBatchFilterParams) => {
       });
       return response.data.data;
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };

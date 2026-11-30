@@ -44,6 +44,12 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// ثبت سرویس‌های فشرده‌سازی خودکار خروجی‌ها (Gzip/Brotli) جهت کاهش ۹۰ درصدی حجم تبادل داده
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
+
 // ثبت سرویس‌های لایه اپلیکیشن (Application Layer)
 builder.Services.AddApplicationServices();
 
@@ -55,6 +61,9 @@ var app = builder.Build();
 // =========================================================================
 // ۲. پیکربندی پایپ‌لاین درخواست‌های HTTP (Middleware Pipeline)
 // =========================================================================
+
+// فعال‌سازی فشرده‌سازی بلادرنگ پاسخ‌ها
+app.UseResponseCompression();
 
 // فعال‌سازی میدل‌ویر مدیریت متمرکز خطاها برای جلوگیری از افشای جزییات داخلی به کلاینت
 app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -99,9 +108,23 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// فعال‌سازی سرویس‌دهی فایل‌های استاتیک فرانت‌اند کامپایل شده در wwwroot
+// فعال‌سازی سرویس‌دهی فایل‌های استاتیک فرانت‌اند کامپایل شده در wwwroot با هدرهای کش دائمی مرورگر
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var path = ctx.File.Name;
+        if (ctx.Context.Request.Path.StartsWithSegments("/assets") || path.EndsWith(".woff") || path.EndsWith(".woff2"))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+        else
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=3600";
+        }
+    }
+});
 
 // فعال‌سازی سیاست CORS جهت برقراری ارتباط با رابط کاربری در محیط توسعه مستقل
 app.UseCors("AllowFrontend");

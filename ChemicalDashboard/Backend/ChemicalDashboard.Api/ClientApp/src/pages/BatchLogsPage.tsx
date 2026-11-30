@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { ModuleRegistry, AllCommunityModule, type ColDef } from 'ag-grid-community';
 import { AgGridReact } from 'ag-grid-react';
-import { Layers, Search, Download } from 'lucide-react';
+import { Layers, Search, Download, FileSpreadsheet } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/useToast';
 
 // ثبت ماژول‌های کامیونیتی AG Grid
@@ -238,8 +239,47 @@ export const BatchLogsPage: React.FC = () => {
   }, [rowData, quickSearch]);
 
   const handleExport = useCallback(() => {
-    toast.success('فایل گزارش سوابق لاگ‌ها با فرمت CSV آماده دانلود گردید.', 'خروجی اکسل');
-  }, [toast]);
+    if (!filteredData || filteredData.length === 0) {
+      toast.error('داده‌ای برای خروجی اکسل یافت نشد.');
+      return;
+    }
+
+    const headers = [
+      'شناسه',
+      'شماره بچ',
+      'رآکتور',
+      'تاریخ شمسی',
+      'ساعت',
+      'حجم AZG (لیتر)',
+      'حجم آبگیری AG (لیتر)',
+      'درجه محصول (%)',
+      'عدد اسیدی',
+      'وضعیت فرآیند',
+      'اپراتور',
+    ];
+
+    const rows = filteredData.map((r) => [
+      r.id,
+      r.batchNumber,
+      r.reactor,
+      r.dateFa,
+      r.timeStr,
+      r.azgVolume,
+      r.agVolume,
+      r.productDegree,
+      r.acidNumber,
+      r.status,
+      r.operator,
+    ]);
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    ws['!views'] = [{ RTL: true }];
+    ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length * 2, 14) }));
+    XLSX.utils.book_append_sheet(wb, ws, 'سوابق لاگ بچ');
+    XLSX.writeFile(wb, `BatchLogs_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast.success('فایل گزارش با فرمت استاندارد اکسل (.xlsx) با موفقیت دانلود شد.');
+  }, [filteredData, toast]);
 
   return (
     <div className="flex flex-col gap-4 pb-8">
@@ -272,10 +312,10 @@ export const BatchLogsPage: React.FC = () => {
           <button
             type="button"
             onClick={handleExport}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-amber-500" />
-            <span>خروجی CSV</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>دانلود اکسل (.xlsx)</span>
           </button>
         </div>
       </div>

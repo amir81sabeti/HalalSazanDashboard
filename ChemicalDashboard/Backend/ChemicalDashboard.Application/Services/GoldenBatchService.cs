@@ -2,21 +2,27 @@ using ChemicalDashboard.Application.Common;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.GoldenBatch;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace ChemicalDashboard.Application.Services;
 
 /// <summary>
-/// پیاده‌سازی سرویس تحلیل بچ طلایی و عملکرد رآکتورها
+/// پیاده‌سازی سرویس تحلیل بچ طلایی و عملکرد رآکتورها مجهز به کش فوق سریع
 /// </summary>
 public sealed class GoldenBatchService : IGoldenBatchService
 {
     private readonly IGoldenBatchRepository _repository;
+    private readonly IMemoryCache _cache;
     private readonly ILogger<GoldenBatchService> _logger;
 
-    public GoldenBatchService(IGoldenBatchRepository repository, ILogger<GoldenBatchService> logger)
+    public GoldenBatchService(
+        IGoldenBatchRepository repository,
+        IMemoryCache cache,
+        ILogger<GoldenBatchService> logger)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -24,6 +30,12 @@ public sealed class GoldenBatchService : IGoldenBatchService
         GoldenBatchFilterRequestDto filter,
         CancellationToken cancellationToken = default)
     {
+        var cacheKey = $"golden_{filter.ReactorId}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
+        if (_cache.TryGetValue(cacheKey, out GoldenBatchDashboardResponseDto? cached) && cached != null)
+        {
+            return cached;
+        }
+
         _logger.LogInformation("درخواست تحلیل بچ طلایی برای رآکتور {ReactorId}", filter.ReactorId);
 
         // تبدیل تاریخ‌های فیلتر شمسی به میلادی
@@ -53,6 +65,7 @@ public sealed class GoldenBatchService : IGoldenBatchService
             };
         }
 
+        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
         return result;
     }
 }

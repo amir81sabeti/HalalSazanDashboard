@@ -26,6 +26,7 @@ export interface ExcelFilterParams {
   batchNumbers?: string;
   year?: number;
   month?: number;
+  months?: string;
   fromDateShamsi?: string;
   toDateShamsi?: string;
 }
@@ -60,6 +61,7 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
       filter.batchNumbers ?? '',
       filter.year ?? 'all',
       filter.month ?? 'all',
+      filter.months ?? 'all',
     ],
     queryFn: async () => {
       const response = await axios.get<ApiResponse<any>>('/api/excelreport/tahmasbi-report', {
@@ -70,6 +72,7 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
           batchNumbers: filter.batchNumbers,
           year: filter.year,
           month: filter.month,
+          months: filter.months,
           fromDateShamsi: filter.fromDateShamsi,
           toDateShamsi: filter.toDateShamsi,
         },
@@ -107,7 +110,8 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
         })),
       };
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -116,13 +120,17 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
  */
 export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: number) => {
   return useQuery<MonthlyProductionItem[]>({
-    queryKey: ['excel-monthly-production', filter.reactorId ?? 'all', filter.batchId ?? 'all', year ?? 1405],
+    queryKey: ['excel-monthly-production', filter.reactorId ?? 'all', filter.batchId ?? 'all', year ?? filter.year ?? 1404, filter.months ?? 'all'],
     queryFn: async () => {
       const response = await axios.get<ApiResponse<any[]>>('/api/excelreport/monthly-production', {
         params: {
           reactorId: filter.reactorId,
           batchId: filter.batchId,
-          year: year ?? 1405,
+          batchIds: filter.batchIds,
+          batchNumbers: filter.batchNumbers,
+          year: year ?? filter.year ?? 1404,
+          month: filter.month,
+          months: filter.months,
         },
       });
       return response.data.data.map((item) => ({
@@ -132,7 +140,8 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
         cumulative: Number(item.cumulativeAmount || item.CumulativeAmount || 0),
       }));
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -161,7 +170,8 @@ export const useExcelQualityStability = (filter: ExcelFilterParams) => {
         ratePerHour: Number(item.ratePerHour || item.RatePerHour || 0),
       }));
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -177,6 +187,7 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
       filter.batchIds ?? '',
       filter.batchNumbers ?? '',
       filter.year ?? 'all',
+      filter.months ?? 'all',
     ],
     queryFn: async () => {
       const response = await axios.get<ApiResponse<any>>('/api/excelreport/breakdown', {
@@ -186,6 +197,7 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
           batchIds: filter.batchIds,
           batchNumbers: filter.batchNumbers,
           year: filter.year,
+          months: filter.months,
         },
       });
       const d = response.data.data;
@@ -214,7 +226,8 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
         })),
       };
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -238,7 +251,8 @@ export const useExcelReactorComparison = (year?: number) => {
         total: Number(item.total || item.Total || 0),
       }));
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -247,12 +261,14 @@ export const useExcelReactorComparison = (year?: number) => {
  */
 export const useExcelMassBalance = (filter: ExcelFilterParams) => {
   return useQuery<MassBalanceItem[]>({
-    queryKey: ['excel-mass-balance', filter.reactorId ?? 'all', filter.batchId ?? 'all'],
+    queryKey: ['excel-mass-balance', filter.reactorId ?? 'all', filter.batchId ?? 'all', filter.year ?? 'all', filter.months ?? 'all'],
     queryFn: async () => {
       const response = await axios.get<ApiResponse<any[]>>('/api/excelreport/mass-balance', {
         params: {
           reactorId: filter.reactorId,
           batchId: filter.batchId,
+          year: filter.year,
+          months: filter.months,
         },
       });
       return response.data.data.map((item) => ({
@@ -264,7 +280,8 @@ export const useExcelMassBalance = (filter: ExcelFilterParams) => {
         deviationLiter: Number(item.deviationLiter || item.DeviationLiter || 0),
       }));
     },
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -314,6 +331,7 @@ export const useExcelRawLogs = (
         })),
       };
     },
-    staleTime: 15 * 1000,
+    staleTime: 30 * 1000,
+    placeholderData: (prev) => prev,
   });
 };
