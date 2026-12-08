@@ -50,6 +50,7 @@ import {
   useExcelReactorComparison,
   useExcelMassBalance,
   useExcelRawLogs,
+  useExcelFilterOptions,
   ExcelFilterParams,
 } from '@/services/queries/useExcelReportData';
 import { useBatches } from '@/services/queries/useProcessChartData';
@@ -109,9 +110,11 @@ export const ExcelReportsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('tahmasbi');
   // پیش‌فرض: رآکتور ۳ و سال ۱۴۰۴ مطابق با نیازمندی شیت اکسل
   const [selectedReactor, setSelectedReactor] = useState<string>('3');
-  const [selectedYear, setSelectedYear] = useState<number>(1404);
+  const [selectedYear, setSelectedYear] = useState<number>(1405);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [selectedBatchNumbers, setSelectedBatchNumbers] = useState<number[]>([]);
+  const [fromDateShamsi, setFromDateShamsi] = useState<string>('');
+  const [toDateShamsi, setToDateShamsi] = useState<string>('');
   const [batchSearchTerm, setBatchSearchTerm] = useState<string>('');
   const [isSlicerOpen, setIsSlicerOpen] = useState<boolean>(true);
 
@@ -126,61 +129,94 @@ export const ExcelReportsPage: React.FC = () => {
   // واکشی لیست بچ‌ها از دیتابیس
   const { data: batches } = useBatches(reactorId);
 
-  // ماه‌های قابل انتخاب بر اساس سال:
-  // طبق نیازمندی دقیق: برای سال ۱۴۰۵ دیتا تا آخر برج ۶ وجود دارد و برج ۷ به بعد نباید نمایش داده شود.
+  // واکشی گزینه‌های آبشاری اسلایسرها از دیتابیس (مطابق اکسل)
+  const { data: filterOptions } = useExcelFilterOptions(
+    reactorId,
+    selectedYear,
+    selectedMonths.length > 0 ? selectedMonths.join(',') : undefined,
+    selectedBatchNumbers.length > 0 ? selectedBatchNumbers.join(',') : undefined
+  );
+
+  const availableYears = useMemo(() => {
+    if (filterOptions?.availableYears && filterOptions.availableYears.length > 0) {
+      return filterOptions.availableYears;
+    }
+    return [1403, 1404, 1405];
+  }, [filterOptions]);
+
+  // ماه‌های قابل انتخاب بر اساس ماه‌های موجود در دیتابیس برای رآکتور، سال و بچ‌های انتخابی
   const availableMonths = useMemo(() => {
-    if (selectedYear === 1405) {
-      return ALL_MONTHS.filter((mo) => mo.m <= 6);
+    if (filterOptions?.availableMonths && filterOptions.availableMonths.length > 0) {
+      return ALL_MONTHS.filter((mo) => filterOptions.availableMonths.includes(mo.m));
     }
     return ALL_MONTHS;
-  }, [selectedYear]);
+  }, [filterOptions]);
 
-  // بچ‌های مربوط به سال جاری و کنترل سقف ۶ ماهه برای ۱۴۰۵
+  const availableDates = useMemo(() => {
+    return filterOptions?.availableDates ?? [];
+  }, [filterOptions]);
+
+  // بچ‌های مربوط به سال جاری و فیلترهای آبشاری
   const yearBatches = useMemo(() => {
     if (!batches) return [];
     return batches.filter((b) => {
       if (!b.startDateShamsi) return true;
       const y = parseInt(b.startDateShamsi.split('/')[0], 10);
-      if (selectedYear === 1405) {
-        const startMonth = parseInt(b.startDateShamsi.split('/')[1], 10);
-        return y === 1405 && startMonth <= 6;
-      }
       return y === selectedYear;
     });
   }, [batches, selectedYear]);
 
-  // فیلتر بچ‌ها بر اساس ماه‌های انتخابی (سینک کامل بین ماه و شماره بچ شبیه اسلایسر اکسل)
-  const availableBatches = useMemo(() => {
-    if (selectedMonths.length === 0) return yearBatches;
-    return yearBatches.filter((b) => {
-      if (!b.startDateShamsi) return true;
-      const startMonth = parseInt(b.startDateShamsi.split('/')[1], 10);
-      const endMonth = b.endDateShamsi ? parseInt(b.endDateShamsi.split('/')[1], 10) : startMonth;
-      for (let m = startMonth; m <= endMonth; m++) {
-        if (selectedMonths.includes(m)) return true;
-      }
-      return false;
-    });
-  }, [yearBatches, selectedMonths]);
-
-  // بچ‌های یکتا و مرتب‌شده بر اساس شماره بچ جهت نمایش در اسلایسر
+  // بچ‌های یکتا و مرتب‌شده بر اساس شماره بچ جهت نمایش در اسلایسر (هماهنگ با رآکتور، سال و ماه‌های انتخابی)
   const uniqueBatches = useMemo(() => {
-    const map = new Map<number, (typeof availableBatches)[0]>();
-    availableBatches.forEach((b) => {
+    if (filterOptions?.availableBatches && filterOptions.availableBatches.length > 0) {
+      const logCountMap = new Map<number, number>();
+      (batches ?? []).forEach((b) => {
+        logCountMap.set(b.batchId, b.logCount);
+      });
+      const map = new Map<number, { batchId: number; batchNumber: number; reactorId: number; logCount: number }>();
+      filterOptions.availableBatches.forEach((b) => {
+        if (!map.has(b.batchNumber)) {
+          map.set(b.batchNumber, {
+            batchId: b.batchId,
+            batchNumber: b.batchNumber,
+            reactorId: b.reactorId,
+            logCount: logCountMap.get(b.batchId) ?? 0,
+          });
+        }
+      });
+      return Array.from(map.values()).sort((a, b) => a.batchNumber - b.batchNumber);
+    }
+    const availableBatchesList =
+      selectedMonths.length === 0
+        ? yearBatches
+        : yearBatches.filter((b) => {
+            if (!b.startDateShamsi) return true;
+            const startMonth = parseInt(b.startDateShamsi.split('/')[1], 10);
+            const endMonth = b.endDateShamsi ? parseInt(b.endDateShamsi.split('/')[1], 10) : startMonth;
+            for (let m = startMonth; m <= endMonth; m++) {
+              if (selectedMonths.includes(m)) return true;
+            }
+            return false;
+          });
+    const map = new Map<number, (typeof availableBatchesList)[0]>();
+    availableBatchesList.forEach((b) => {
       if (!map.has(b.batchNumber)) map.set(b.batchNumber, b);
     });
     return Array.from(map.values()).sort((a, b) => a.batchNumber - b.batchNumber);
-  }, [availableBatches]);
+  }, [filterOptions, batches, yearBatches, selectedMonths]);
 
-  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس (تنها از میان بچ‌های سال فعال)
+  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس
   const selectedBatchIds = useMemo(() => {
     if (selectedBatchNumbers.length === 0) return [];
-    return yearBatches
+    const source = filterOptions?.availableBatches && filterOptions.availableBatches.length > 0
+      ? filterOptions.availableBatches
+      : yearBatches;
+    return source
       .filter((b) => selectedBatchNumbers.includes(b.batchNumber))
       .map((b) => b.batchId);
-  }, [yearBatches, selectedBatchNumbers]);
+  }, [filterOptions, yearBatches, selectedBatchNumbers]);
 
-  // پارامترهای فیلتر سرور (انتقال مالتی‌بچ، سال و ماه‌های انتخابی به SP)
+  // پارامترهای فیلتر سرور (انتقال مالتی‌بچ، سال، ماه‌ها و بازه تاریخ به SP)
   const filterParams: ExcelFilterParams = useMemo(() => ({
     reactorId,
     batchId: selectedBatchIds.length === 1 ? selectedBatchIds[0] : undefined,
@@ -189,15 +225,24 @@ export const ExcelReportsPage: React.FC = () => {
     year: selectedYear,
     month: selectedMonths.length === 1 ? selectedMonths[0] : undefined,
     months: selectedMonths.length > 0 ? selectedMonths.join(',') : undefined,
-  }), [reactorId, selectedBatchIds, selectedBatchNumbers, selectedYear, selectedMonths]);
+    fromDateShamsi: fromDateShamsi || undefined,
+    toDateShamsi: toDateShamsi || undefined,
+  }), [reactorId, selectedBatchIds, selectedBatchNumbers, selectedYear, selectedMonths, fromDateShamsi, toDateShamsi]);
 
-  // توابع کنترل فیلتر سال
+  // توابع کنترل فیلتر رآکتور و سال
+  const handleReactorChange = (rId: string) => {
+    setSelectedReactor(rId);
+    setSelectedBatchNumbers([]);
+    setFromDateShamsi('');
+    setToDateShamsi('');
+  };
+
   const handleYearChange = (year: number) => {
     setSelectedYear(year);
-    setSelectedBatchNumbers([]); // پاکسازی بچ‌ها برای جلوگیری از تداخل بچ‌های سال‌های مختلف
-    if (year === 1405) {
-      setSelectedMonths((prev) => prev.filter((m) => m <= 6));
-    }
+    setSelectedBatchNumbers([]);
+    setSelectedMonths([]);
+    setFromDateShamsi('');
+    setToDateShamsi('');
   };
 
   // توابع کنترل فیلتر چندانتخابی ماه
@@ -205,25 +250,31 @@ export const ExcelReportsPage: React.FC = () => {
     setSelectedMonths((prev) =>
       prev.includes(monthNum) ? prev.filter((m) => m !== monthNum) : [...prev, monthNum]
     );
+    setFromDateShamsi('');
+    setToDateShamsi('');
   };
 
   const handleSelectAllMonths = () => {
     setSelectedMonths([]);
-    toast.info('تمامی ماه‌ها انتخاب شدند (گزارش کل سال).');
+    setFromDateShamsi('');
+    setToDateShamsi('');
+    toast.info('تمامی ماه‌های موجود انتخاب شدند (گزارش جامع سال).');
   };
 
   const handleSelectFirstHalfMonths = () => {
-    setSelectedMonths([1, 2, 3, 4, 5, 6]);
+    const firstHalf = availableMonths.filter((m) => m.m <= 6).map((m) => m.m);
+    setSelectedMonths(firstHalf);
     toast.success('ماه‌های نیم‌سال اول (فروردین تا شهریور) انتخاب شدند.');
   };
 
   const handleSelectSecondHalfMonths = () => {
-    if (selectedYear === 1405) {
-      toast.warning('برای سال ۱۴۰۵ دیتای برج ۷ به بعد موجود نیست.');
+    const secondHalf = availableMonths.filter((m) => m.m >= 7).map((m) => m.m);
+    if (secondHalf.length === 0) {
+      toast.warning(`برای سال ${selectedYear} دیتای نیم‌سال دوم موجود نیست.`);
       return;
     }
-    setSelectedMonths([7, 8, 9, 10, 11, 12]);
-    toast.success('ماه‌های نیم‌سال دوم (مهر تا اسفند) انتخاب شدند.');
+    setSelectedMonths(secondHalf);
+    toast.success('ماه‌های نیم‌سال دوم موجود انتخاب شدند.');
   };
 
   // توابع کنترل فیلتر و اسلایسر بچ‌ها
@@ -253,9 +304,7 @@ export const ExcelReportsPage: React.FC = () => {
       selectedReactor === '3' ? 'رآکتور ۳' : selectedReactor === '4' ? 'رآکتور ۴' : 'همه رآکتورها';
     const mTitle =
       selectedMonths.length === 0
-        ? selectedYear === 1405
-          ? 'شش ماهه اول (فروردین تا شهریور)'
-          : 'تمام ۱۲ ماه سال'
+        ? `تمامی ${availableMonths.length} ماه موجود سال ${selectedYear}`
         : selectedMonths.map((m) => ALL_MONTHS.find((x) => x.m === m)?.name).join('، ');
     const bTitle =
       selectedBatchNumbers.length === 0
@@ -268,14 +317,14 @@ export const ExcelReportsPage: React.FC = () => {
       monthsText: mTitle,
       batchesText: bTitle,
     };
-  }, [selectedReactor, selectedYear, selectedMonths, selectedBatchNumbers]);
+  }, [selectedReactor, selectedYear, selectedMonths, selectedBatchNumbers, availableMonths.length]);
 
   // واکشی داده‌های زنده از پایگاه داده SQL Server از طریق وب API
   const { data: dbTahmasbi, isLoading: loadingTahmasbi, refetch: refetchTahmasbi } = useExcelTahmasbiReport(filterParams);
   const { data: dbMonthly, isLoading: loadingMonthly, refetch: refetchMonthly } = useExcelMonthlyProduction(filterParams);
   const { data: dbQuality, isLoading: loadingQuality, refetch: refetchQuality } = useExcelQualityStability(filterParams);
   const { data: dbBreakdown, isLoading: loadingBreakdown, refetch: refetchBreakdown } = useExcelBreakdownReport(filterParams);
-  const { data: dbReactors, isLoading: loadingReactors, refetch: refetchReactors } = useExcelReactorComparison();
+  const { data: dbReactors, isLoading: loadingReactors, refetch: refetchReactors } = useExcelReactorComparison(selectedYear);
   const { data: dbMassBalance, isLoading: loadingMassBalance, refetch: refetchMassBalance } = useExcelMassBalance(filterParams);
   const { data: dbRawLogsPaged, isLoading: loadingRawLogs, refetch: refetchRawLogs } = useExcelRawLogs(
     filterParams,
@@ -300,28 +349,28 @@ export const ExcelReportsPage: React.FC = () => {
 
   // انتخاب داده‌های فعال بر اساس منبع (پایگاه داده سرور یا بنچ‌مارک اکسل)
   const tahmasbiData = useMemo(() => {
-    if (dataSource === 'db' && dbTahmasbi && dbTahmasbi.outputAzeotropeLiter > 0) {
+    if (dataSource === 'db' && dbTahmasbi) {
       return dbTahmasbi;
     }
     return TAHMASBI_REPORT_DATA;
   }, [dataSource, dbTahmasbi]);
 
   const monthlyProductionList = useMemo(() => {
-    if (dataSource === 'db' && dbMonthly && dbMonthly.length > 0) {
+    if (dataSource === 'db' && dbMonthly) {
       return dbMonthly;
     }
     return MONTHLY_DAILY_PRODUCTION_DATA;
   }, [dataSource, dbMonthly]);
 
   const qualityStabilityList = useMemo(() => {
-    if (dataSource === 'db' && dbQuality && dbQuality.length > 0) {
+    if (dataSource === 'db' && dbQuality) {
       return dbQuality;
     }
     return QUALITY_STABILITY_DATA;
   }, [dataSource, dbQuality]);
 
   const breakdownData = useMemo(() => {
-    if (dataSource === 'db' && dbBreakdown && dbBreakdown.monthlyBreakdown && dbBreakdown.monthlyBreakdown.length > 0) {
+    if (dataSource === 'db' && dbBreakdown) {
       return dbBreakdown;
     }
     return {
@@ -340,14 +389,14 @@ export const ExcelReportsPage: React.FC = () => {
   }, [dataSource, dbBreakdown]);
 
   const reactorComparisonList = useMemo(() => {
-    if (dataSource === 'db' && dbReactors && dbReactors.length > 0) {
+    if (dataSource === 'db' && dbReactors) {
       return dbReactors;
     }
     return REACTOR_COMPARISON_DATA;
   }, [dataSource, dbReactors]);
 
   const massBalanceList = useMemo(() => {
-    if (dataSource === 'db' && dbMassBalance && dbMassBalance.length > 0) {
+    if (dataSource === 'db' && dbMassBalance) {
       return dbMassBalance;
     }
     return MASS_BALANCE_DATA;
@@ -1163,7 +1212,7 @@ export const ExcelReportsPage: React.FC = () => {
                     <button
                       key={r.id}
                       type="button"
-                      onClick={() => setSelectedReactor(r.id)}
+                      onClick={() => handleReactorChange(r.id)}
                       className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition border ${selectedReactor === r.id
                           ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
                           : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
@@ -1183,11 +1232,11 @@ export const ExcelReportsPage: React.FC = () => {
                     <span>سال تولیدی (Year Slicer)</span>
                   </span>
                   <span className="text-[11px] text-slate-400 font-mono">
-                    سال انتخابی: {selectedYear} {selectedYear === 1405 ? '(تا پایان شهریور)' : '(۱۲ ماهه)'}
+                    سال انتخابی: {selectedYear} ({availableMonths.length} ماه موجود)
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {[1403, 1404, 1405].map((y) => (
+                  {availableYears.map((y) => (
                     <button
                       key={y}
                       type="button"
@@ -1198,7 +1247,6 @@ export const ExcelReportsPage: React.FC = () => {
                         }`}
                     >
                       <span>سال {y}</span>
-                      {y === 1405 && <span className="mr-1 text-[10px] opacity-80">(شش ماهه اول)</span>}
                     </button>
                   ))}
                 </div>
@@ -1215,9 +1263,7 @@ export const ExcelReportsPage: React.FC = () => {
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                     {selectedMonths.length === 0
-                      ? selectedYear === 1405
-                        ? 'همه ماه‌های فعال سال ۱۴۰۵ (شش ماهه اول فروردین تا شهریور)'
-                        : `همه ۱۲ ماه سال ${selectedYear} (گزارش جامع سالانه)`
+                      ? `همه ${availableMonths.length} ماه موجود سال ${selectedYear}`
                       : `${selectedMonths.length} ماه انتخاب شده: [${selectedMonths
                         .map((m) => ALL_MONTHS.find((x) => x.m === m)?.name)
                         .join('، ')}]`}
@@ -1243,7 +1289,7 @@ export const ExcelReportsPage: React.FC = () => {
                     <span>۶ ماهه اول</span>
                   </button>
 
-                  {(selectedYear === 1403 || selectedYear === 1404) && (
+                  {availableMonths.some((m) => m.m >= 7) && (
                     <button
                       type="button"
                       onClick={handleSelectSecondHalfMonths}
@@ -1279,13 +1325,6 @@ export const ExcelReportsPage: React.FC = () => {
                   );
                 })}
               </div>
-
-              {selectedYear === 1405 && (
-                <div className="mt-2.5 text-[11px] text-amber-400/90 flex items-center gap-1.5 bg-amber-500/10 px-3 py-1.5 rounded-lg border border-amber-500/20">
-                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>داده‌های سال ۱۴۰۵ تا پایان برج ۶ (شهریور) معتبر است و ماه‌های مهر تا اسفند به صورت خودکار فیلتر گردیده‌اند.</span>
-                </div>
-              )}
             </div>
 
             {/* اسلایسر چندانتخابی بچ‌ها (Multi-Select Batch Slicer) - هماهنگ با سال و ماه */}
@@ -1387,6 +1426,58 @@ export const ExcelReportsPage: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* اسلایسر بازه تاریخ شمسی (Date Slicer - مطابق اسکرین‌شات اکسل) */}
+            {availableDates.length > 0 && (
+              <div className="bg-slate-950/90 p-4 rounded-xl border border-violet-500/30 shadow-inner">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Calendar className="w-4 h-4 text-violet-400" />
+                    <span className="text-xs font-bold text-white">اسلایسر تاریخ (Date Slicer):</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                      {fromDateShamsi || toDateShamsi
+                        ? `${fromDateShamsi || availableDates[0]} تا ${toDateShamsi || availableDates[availableDates.length - 1]}`
+                        : `همه ${availableDates.length} روز موجود`}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={fromDateShamsi}
+                      onChange={(e) => setFromDateShamsi(e.target.value)}
+                      className="py-1 px-2 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white font-mono"
+                    >
+                      <option value="">از تاریخ (ابتدا)</option>
+                      {availableDates.map((d) => (
+                        <option key={`from-${d}`} value={d}>{d}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={toDateShamsi}
+                      onChange={(e) => setToDateShamsi(e.target.value)}
+                      className="py-1 px-2 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white font-mono"
+                    >
+                      <option value="">تا تاریخ (انتها)</option>
+                      {availableDates.map((d) => (
+                        <option key={`to-${d}`} value={d}>{d}</option>
+                      ))}
+                    </select>
+                    {(fromDateShamsi || toDateShamsi) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFromDateShamsi('');
+                          setToDateShamsi('');
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition"
+                      >
+                        <RotateCcw className="w-3 h-3 text-slate-400" />
+                        <span>همه تاریخ‌ها</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

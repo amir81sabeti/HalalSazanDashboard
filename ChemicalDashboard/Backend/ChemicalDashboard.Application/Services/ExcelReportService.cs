@@ -86,7 +86,8 @@ public sealed class ExcelReportService : IExcelReportService
     public async Task<IReadOnlyList<ExcelMonthlyProductionItemDto>> GetMonthlyProductionReportAsync(ChartFilterRequestDto filter, int? year, CancellationToken cancellationToken = default)
     {
         int? effectiveYear = year ?? filter.Year;
-        var cacheKey = $"excel_monthly_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{effectiveYear}_{filter.Month}_{filter.Months}";
+        var (fromDate, toDate) = ResolveDates(filter);
+        var cacheKey = $"excel_monthly_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{effectiveYear}_{filter.Month}_{filter.Months}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
         if (_cache.TryGetValue(cacheKey, out IReadOnlyList<ExcelMonthlyProductionItemDto>? cached) && cached != null)
         {
             return cached;
@@ -94,7 +95,7 @@ public sealed class ExcelReportService : IExcelReportService
 
         _logger.LogInformation("دریافت گزارش تولید در ماه: Reactor={Reactor}, Batch={Batch}, Year={Year}, Month={Month}, Months={Months}", filter.ReactorId, filter.BatchId, effectiveYear, filter.Month, filter.Months);
         var result = await _repository.GetMonthlyProductionReportAsync(
-            filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, effectiveYear, filter.Month, filter.Months, cancellationToken);
+            filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, effectiveYear, filter.Month, filter.Months, fromDate, toDate, cancellationToken);
 
         _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
         return result;
@@ -119,7 +120,8 @@ public sealed class ExcelReportService : IExcelReportService
 
     public async Task<ExcelBreakdownReportDto> GetBreakdownReportAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"excel_breakdown_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{filter.Year}_{filter.Months}";
+        var (fromDate, toDate) = ResolveDates(filter);
+        var cacheKey = $"excel_breakdown_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{filter.Year}_{filter.Months}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
         if (_cache.TryGetValue(cacheKey, out ExcelBreakdownReportDto? cached) && cached != null)
         {
             return cached;
@@ -127,7 +129,7 @@ public sealed class ExcelReportService : IExcelReportService
 
         _logger.LogInformation("دریافت گزارش توقفات: Reactor={Reactor}, Batch={Batch}, BatchIds={BatchIds}, BatchNumbers={BatchNumbers}, Year={Year}, Months={Months}",
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Months);
-        var result = await _repository.GetBreakdownReportAsync(filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Months, cancellationToken);
+        var result = await _repository.GetBreakdownReportAsync(filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Months, fromDate, toDate, cancellationToken);
 
         _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
         return result;
@@ -150,14 +152,16 @@ public sealed class ExcelReportService : IExcelReportService
 
     public async Task<IReadOnlyList<ExcelMassBalanceItemDto>> GetMassBalanceReportAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"excel_massbalance_{filter.ReactorId}_{filter.BatchId}_{filter.Year}_{filter.Months}";
+        var (fromDate, toDate) = ResolveDates(filter);
+        var cacheKey = $"excel_massbalance_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{filter.Year}_{filter.Month}_{filter.Months}_{filter.FromDateShamsi}_{filter.ToDateShamsi}";
         if (_cache.TryGetValue(cacheKey, out IReadOnlyList<ExcelMassBalanceItemDto>? cached) && cached != null)
         {
             return cached;
         }
 
         _logger.LogInformation("دریافت موازنه جرم: Reactor={Reactor}, Batch={Batch}, Year={Year}, Months={Months}", filter.ReactorId, filter.BatchId, filter.Year, filter.Months);
-        var result = await _repository.GetMassBalanceReportAsync(filter.ReactorId, filter.BatchId, filter.Year, filter.Months, cancellationToken);
+        var result = await _repository.GetMassBalanceReportAsync(
+            filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Month, filter.Months, fromDate, toDate, cancellationToken);
 
         _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
         return result;
@@ -165,16 +169,31 @@ public sealed class ExcelReportService : IExcelReportService
 
     public async Task<ExcelRawLogsPagedResultDto> GetRawLogsAsync(ChartFilterRequestDto filter, string? search, int pageIndex, int pageSize, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"excel_rawlogs_{filter.ReactorId}_{filter.BatchId}_{search}_{pageIndex}_{pageSize}";
+        var (fromDate, toDate) = ResolveDates(filter);
+        var cacheKey = $"excel_rawlogs_{filter.ReactorId}_{filter.BatchId}_{filter.BatchIds}_{filter.BatchNumbers}_{filter.Year}_{filter.Month}_{filter.Months}_{filter.FromDateShamsi}_{filter.ToDateShamsi}_{search}_{pageIndex}_{pageSize}";
         if (_cache.TryGetValue(cacheKey, out ExcelRawLogsPagedResultDto? cached) && cached != null)
         {
             return cached;
         }
 
         _logger.LogInformation("دریافت لاگ‌های خام پایگاه داده: PageIndex={PageIndex}, PageSize={PageSize}", pageIndex, pageSize);
-        var result = await _repository.GetRawLogsAsync(filter.ReactorId, filter.BatchId, search, pageIndex, pageSize, cancellationToken);
+        var result = await _repository.GetRawLogsAsync(
+            filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Month, filter.Months, fromDate, toDate, search, pageIndex, pageSize, cancellationToken);
 
         _cache.Set(cacheKey, result, TimeSpan.FromSeconds(15));
+        return result;
+    }
+
+    public async Task<ExcelFilterOptionsDto> GetFilterOptionsAsync(int? reactorId, int? year, string? months, string? batchNumbers, CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"excel_filter_opts_{reactorId}_{year}_{months}_{batchNumbers}";
+        if (_cache.TryGetValue(cacheKey, out ExcelFilterOptionsDto? cached) && cached != null)
+        {
+            return cached;
+        }
+
+        var result = await _repository.GetFilterOptionsAsync(reactorId, year, months, batchNumbers, cancellationToken);
+        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(60));
         return result;
     }
 }

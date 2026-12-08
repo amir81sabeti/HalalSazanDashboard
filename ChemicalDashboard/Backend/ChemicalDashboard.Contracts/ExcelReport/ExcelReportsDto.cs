@@ -211,3 +211,18 @@ public sealed class ExcelRawLogsPagedResultDto
     public int PageSize { get; set; }
     public List<ExcelRawLogItemDto> Items { get; set; } = new();
 }
+
+public sealed class ExcelFilterBatchDto
+{
+    public int BatchId { get; set; }
+    public int BatchNumber { get; set; }
+    public int ReactorId { get; set; }
+}
+
+public sealed class ExcelFilterOptionsDto
+{
+    public List<int> AvailableYears { get; set; } = new();
+    public List<int> AvailableMonths { get; set; } = new();
+    public List<string> AvailableDates { get; set; } = new();
+    public List<ExcelFilterBatchDto> AvailableBatches { get; set; } = new();
+}
