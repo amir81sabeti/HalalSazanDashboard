@@ -54,7 +54,12 @@ BEGIN
             s.StopDurationMinutes
         FROM dbo.BatchProductionLog l
         INNER JOIN dbo.Batch b ON l.BatchId = b.BatchId
-        LEFT JOIN dbo.BatchProductionStop s ON l.Id = s.ToLogId
+        LEFT JOIN (
+            SELECT ToLogId, SUM(ISNULL(StopDurationMinutes, 0)) AS StopDurationMinutes
+            FROM dbo.BatchProductionStop
+            WHERE ToLogId IS NOT NULL
+            GROUP BY ToLogId
+        ) s ON l.Id = s.ToLogId
         WHERE (@ActualReactorId IS NULL OR b.ReactorId = @ActualReactorId)
           AND (@CoarseStart IS NULL OR l.EffectiveDate >= DATEADD(day, -35, @CoarseStart))
           AND (@CoarseEnd IS NULL OR l.EffectiveDate <= @CoarseEnd)
@@ -237,7 +242,12 @@ BEGIN
             s.StopDurationMinutes
         FROM dbo.BatchProductionLog l
         INNER JOIN dbo.Batch b ON l.BatchId = b.BatchId
-        LEFT JOIN dbo.BatchProductionStop s ON l.Id = s.ToLogId
+        LEFT JOIN (
+            SELECT ToLogId, SUM(ISNULL(StopDurationMinutes, 0)) AS StopDurationMinutes
+            FROM dbo.BatchProductionStop
+            WHERE ToLogId IS NOT NULL
+            GROUP BY ToLogId
+        ) s ON l.Id = s.ToLogId
         WHERE (@ActualReactorId IS NULL OR b.ReactorId = @ActualReactorId)
     ),
     WithLag AS (
