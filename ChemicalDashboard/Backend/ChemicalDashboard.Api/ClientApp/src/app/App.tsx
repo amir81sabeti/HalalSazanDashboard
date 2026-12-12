@@ -2,6 +2,7 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { ToastProvider } from '@/components/feedback/ToastContext';
+import { AuthProvider } from '@/services/auth/AuthContext';
 import { RealtimeProvider } from '@/services/realtime/RealtimeContext';
 import { router } from '@/routes';
 import { initializeGeneratedApiClient } from '@/services/api';
@@ -23,11 +24,13 @@ const queryClient = new QueryClient({
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <RealtimeProvider>
-          <RouterProvider router={router} />
-        </RealtimeProvider>
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <RealtimeProvider>
+            <RouterProvider router={router} />
+          </RealtimeProvider>
+        </ToastProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 };

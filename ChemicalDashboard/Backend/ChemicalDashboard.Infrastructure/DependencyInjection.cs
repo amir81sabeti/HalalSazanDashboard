@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessChartRepository, ProcessChartRepository>();
         services.AddScoped<IExcelReportRepository, ExcelReportRepository>();
         services.AddScoped<IGoldenBatchRepository, GoldenBatchRepository>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
 
         // سرویس بررسی سلامت پایگاه داده به صورت Scoped
         services.AddScoped<IDatabaseHealthCheck, DatabaseHealthCheck>();

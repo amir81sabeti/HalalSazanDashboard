@@ -1,7 +1,9 @@
 import React, { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { PAGES_CONFIG } from '@/config/pages.config';
+import { LoginPage } from '@/pages/LoginPage';
 
 // بهینه‌سازی بارگذاری تنبل صفحات جهت کاهش ۸۰ درصدی حجم اولیه باندل جاوااسکریپت
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
@@ -34,8 +36,15 @@ const getFallbackPath = (): string => {
 
 export const router = createBrowserRouter([
   {
-    path: '/',
-    element: <AppLayout />,
+    path: '/login',
+    element: <LoginPage />,
+  },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        path: '/',
+        element: <AppLayout />,
     children: [
       {
         index: true,
@@ -138,6 +147,8 @@ export const router = createBrowserRouter([
             <NotFoundPage />
           </Suspense>
         ),
+      },
+    ],
       },
     ],
   },

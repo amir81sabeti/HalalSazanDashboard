@@ -6,6 +6,7 @@ import {
   QualityStabilityBracket,
   BreakdownMonthItem,
   StopReasonItem,
+  StopOccurrenceItem,
   ReactorComparisonMonthItem,
   MassBalanceItem,
   RawLogSampleItem,
@@ -121,6 +122,7 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
  */
 export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: number) => {
   return useQuery<MonthlyProductionItem[]>({
+    queryKey: ['excel-monthly-production', filter.reactorId ?? 'all', filter.batchId ?? 'all', year ?? filter.year ?? 1404, filter.months ?? 'all'],
     queryKey: [
       'excel-monthly-production',
       filter.reactorId ?? 'all',
@@ -140,6 +142,7 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
           batchId: filter.batchId,
           batchIds: filter.batchIds,
           batchNumbers: filter.batchNumbers,
+          year: year ?? filter.year ?? 1404,
           year: year ?? filter.year ?? 1405,
           month: filter.month,
           months: filter.months,
@@ -164,6 +167,7 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
  */
 export const useExcelQualityStability = (filter: ExcelFilterParams) => {
   return useQuery<QualityStabilityBracket[]>({
+    queryKey: ['excel-quality-stability', filter.reactorId ?? 'all', filter.batchId ?? 'all'],
     queryKey: [
       'excel-quality-stability',
       filter.reactorId ?? 'all',
@@ -295,6 +299,7 @@ export const useExcelReactorComparison = (year?: number) => {
  */
 export const useExcelMassBalance = (filter: ExcelFilterParams) => {
   return useQuery<MassBalanceItem[]>({
+    queryKey: ['excel-mass-balance', filter.reactorId ?? 'all', filter.batchId ?? 'all', filter.year ?? 'all', filter.months ?? 'all'],
     queryKey: [
       'excel-mass-balance',
       filter.reactorId ?? 'all',
@@ -345,6 +350,7 @@ export const useExcelRawLogs = (
   pageSize: number = 20
 ) => {
   return useQuery<RawLogsPagedResponse>({
+    queryKey: ['excel-raw-logs', filter.reactorId ?? 'all', filter.batchId ?? 'all', search ?? '', pageIndex, pageSize],
     queryKey: [
       'excel-raw-logs',
       filter.reactorId ?? 'all',
