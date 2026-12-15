@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries } from '@tanstack/react-query';
 import axios from 'axios';
 
 export interface BatchFilterItem {
@@ -70,7 +70,7 @@ export const useBatches = (reactorId?: number) => {
       const response = await axios.get<ApiResponse<BatchFilterItem[]>>('/api/chart/batches', { params });
       return response.data.data;
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -95,4 +95,54 @@ export const useProcessChartData = (filter: ChartFilterParams) => {
     staleTime: 30 * 1000,
     placeholderData: (prev) => prev,
   });
+};
+
+/**
+ * دریافت همزمان داده‌های چند بچ به صورت موازی و با کش مستقل برای مقایسه روی نمودار داینامیک
+ */
+export const useMultiBatchProcessChartData = (
+  batchIds: number[],
+  reactorId?: number,
+  fromDateShamsi?: string,
+  toDateShamsi?: string
+) => {
+  const results = useQueries({
+    queries: batchIds.map((batchId) => ({
+      queryKey: ['chart-data', reactorId ?? 'all', batchId, fromDateShamsi ?? '', toDateShamsi ?? ''],
+      queryFn: async (): Promise<ProcessChartPoint[]> => {
+        const response = await axios.get<ApiResponse<ProcessChartPoint[]>>('/api/chart/data', {
+          params: {
+            reactorId,
+            batchId,
+            fromDateShamsi: fromDateShamsi || undefined,
+            toDateShamsi: toDateShamsi || undefined,
+          },
+        });
+        return response.data.data ?? [];
+      },
+      staleTime: 2 * 60 * 1000,
+      placeholderData: (prev: ProcessChartPoint[] | undefined) => prev,
+    })),
+  });
+
+  const dataByBatch = new Map<number, ProcessChartPoint[]>();
+  batchIds.forEach((id, idx) => {
+    const pts = results[idx]?.data;
+    if (pts) dataByBatch.set(id, pts);
+  });
+
+  const isLoading = results.some((r) => r.isLoading);
+  const isFetching = results.some((r) => r.isFetching);
+  const isError = results.some((r) => r.isError);
+  const refetchAll = () => {
+    results.forEach((r) => r.refetch());
+  };
+
+  return {
+    dataByBatch,
+    isLoading,
+    isFetching,
+    isError,
+    refetchAll,
+  };
 };

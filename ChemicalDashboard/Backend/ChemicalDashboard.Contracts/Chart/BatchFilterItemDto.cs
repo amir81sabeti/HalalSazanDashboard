@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Chart;
+﻿namespace ChemicalDashboard.Contracts.Chart;
 
 /// <summary>
 /// مدل فیلتر آبشاری بچ‌ها و راکتورها

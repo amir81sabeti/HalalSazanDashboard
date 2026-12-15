@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.Auth;
+﻿using ChemicalDashboard.Contracts.Auth;
 
 namespace ChemicalDashboard.Application.Interfaces.Services;
 

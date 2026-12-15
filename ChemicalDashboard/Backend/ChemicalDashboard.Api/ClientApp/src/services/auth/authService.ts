@@ -21,13 +21,30 @@ export interface LoginPayload {
   rememberMe: boolean;
 }
 
-// نگهداری Access Token صرفاً در حافظه برنامه (بدون ذخیره در localStorage/sessionStorage)
-let inMemoryAccessToken: string | null = null;
+const ACCESS_TOKEN_STORAGE_KEY = 'halalsazan_jwt_access_token';
+
+// نگهداری Access Token در حافظه و localStorage تا زمانی که کاربر روی دکمه خروج کلیک کند
+let inMemoryAccessToken: string | null = (() => {
+  try {
+    return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+})();
 
 export const getAccessToken = (): string | null => inMemoryAccessToken;
 
 export const setAccessToken = (token: string | null): void => {
   inMemoryAccessToken = token;
+  try {
+    if (token) {
+      localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
 };
 
 const authHttp = axios.create({

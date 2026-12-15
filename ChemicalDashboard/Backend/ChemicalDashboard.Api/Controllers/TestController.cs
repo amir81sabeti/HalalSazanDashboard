@@ -1,4 +1,4 @@
-using ChemicalDashboard.Api.Realtime;
+﻿using ChemicalDashboard.Api.Realtime;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Common;
 using ChemicalDashboard.Contracts.Test;

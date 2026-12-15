@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Common;
+﻿using ChemicalDashboard.Application.Common;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Chart;
@@ -79,7 +79,7 @@ public sealed class ExcelReportService : IExcelReportService
             new() { Name = "آب خروجی", InOperationRate = inOpWater, OverallRate = overallWater, Unit = "L/h" }
         };
 
-        _cache.Set(cacheKey, report, TimeSpan.FromSeconds(30));
+        _cache.Set(cacheKey, report, TimeSpan.FromMinutes(2));
         return report;
     }
 
@@ -97,7 +97,7 @@ public sealed class ExcelReportService : IExcelReportService
         var result = await _repository.GetMonthlyProductionReportAsync(
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, effectiveYear, filter.Month, filter.Months, fromDate, toDate, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(2));
         return result;
     }
 
@@ -114,7 +114,7 @@ public sealed class ExcelReportService : IExcelReportService
         var result = await _repository.GetQualityStabilityReportAsync(
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Month, filter.Months, fromDate, toDate, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(2));
         return result;
     }
 
@@ -131,7 +131,7 @@ public sealed class ExcelReportService : IExcelReportService
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Months);
         var result = await _repository.GetBreakdownReportAsync(filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Months, fromDate, toDate, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(2));
         return result;
     }
 
@@ -146,7 +146,7 @@ public sealed class ExcelReportService : IExcelReportService
         _logger.LogInformation("دریافت گزارش مقایسه رآکتورها: Year={Year}", year);
         var result = await _repository.GetReactorComparisonReportAsync(year, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(60));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
         return result;
     }
 
@@ -163,7 +163,7 @@ public sealed class ExcelReportService : IExcelReportService
         var result = await _repository.GetMassBalanceReportAsync(
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Month, filter.Months, fromDate, toDate, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(30));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(2));
         return result;
     }
 
@@ -180,7 +180,7 @@ public sealed class ExcelReportService : IExcelReportService
         var result = await _repository.GetRawLogsAsync(
             filter.ReactorId, filter.BatchId, filter.BatchIds, filter.BatchNumbers, filter.Year, filter.Month, filter.Months, fromDate, toDate, search, pageIndex, pageSize, cancellationToken);
 
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(15));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(1));
         return result;
     }
 
@@ -193,7 +193,7 @@ public sealed class ExcelReportService : IExcelReportService
         }
 
         var result = await _repository.GetFilterOptionsAsync(reactorId, year, months, batchNumbers, cancellationToken);
-        _cache.Set(cacheKey, result, TimeSpan.FromSeconds(60));
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
         return result;
     }
 }

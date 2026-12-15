@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Application.Interfaces.Repositories;
+﻿namespace ChemicalDashboard.Application.Interfaces.Repositories;
 
 /// <summary>
 /// مدل رکورد کاربر در پایگاه داده

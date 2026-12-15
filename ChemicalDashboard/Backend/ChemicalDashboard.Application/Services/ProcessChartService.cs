@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Common;
+﻿using ChemicalDashboard.Application.Common;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Chart;
@@ -43,8 +43,14 @@ public sealed class ProcessChartService : IProcessChartService
             b.EndDateShamsi = PersianDateHelper.ToShamsiDateString(b.EndDate);
         }
 
-        _cache.Set(cacheKey, batches, TimeSpan.FromSeconds(60));
-        return batches;
+        // مرتب‌سازی نزولی بر اساس تاریخ بچ (جدیدترین سال و تاریخ ابتدا، مثلاً ۱۴۰۵ سپس ۱۴۰۴ و...)
+        var sortedBatches = batches
+            .OrderByDescending(b => b.StartDate ?? b.EndDate ?? DateTime.MinValue)
+            .ThenByDescending(b => b.BatchId)
+            .ToList();
+
+        _cache.Set(cacheKey, (IReadOnlyList<BatchFilterItemDto>)sortedBatches, TimeSpan.FromSeconds(60));
+        return sortedBatches;
     }
 
     public async Task<IReadOnlyList<ProcessChartPointDto>> GetChartDataAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default)

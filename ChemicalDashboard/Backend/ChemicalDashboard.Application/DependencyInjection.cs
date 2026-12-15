@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Services;
+﻿using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 

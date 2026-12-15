@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Health;
+﻿using ChemicalDashboard.Application.Interfaces.Health;
 using ChemicalDashboard.Contracts.Common;
 using ChemicalDashboard.Contracts.Health;
 using Microsoft.AspNetCore.Mvc;

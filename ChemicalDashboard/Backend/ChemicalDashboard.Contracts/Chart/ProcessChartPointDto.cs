@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Chart;
+﻿namespace ChemicalDashboard.Contracts.Chart;
 
 /// <summary>
 /// مدل داده‌ای خروجی لاگ‌های فرآیند جهت نمایش در موتور نمودار داینامیک

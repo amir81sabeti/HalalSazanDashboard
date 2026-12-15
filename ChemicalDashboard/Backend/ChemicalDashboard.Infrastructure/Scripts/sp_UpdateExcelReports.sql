@@ -1,4 +1,4 @@
--- =========================================================================
+﻿-- =========================================================================
 -- MASTER SQL PROCEDURE DEFINITIONS FOR EXCEL & SOFTWARE PERFECT PARITY
 -- Updated: Dynamic Persian Year/Month detection, Chronological LogTS LAG,
 -- Exact OutputType=1 parity, BatchNum matching, and Cascading Filter Options

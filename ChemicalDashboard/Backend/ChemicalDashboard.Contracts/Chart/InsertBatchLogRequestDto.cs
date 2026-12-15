@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Chart;
+﻿namespace ChemicalDashboard.Contracts.Chart;
 
 /// <summary>
 /// مدل درخواست ثبت لاگ جدید در خط تولید برای تست نبض زنده و ثبت فرآیند

@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Common;
+﻿namespace ChemicalDashboard.Contracts.Common;
 
 /// <summary>
 /// ساختار استاندارد و یکپارچه پاسخ‌های API برای ارسال نتیجه به فرانت‌اند و کلاینت‌ها

@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Api.Realtime;
+﻿namespace ChemicalDashboard.Api.Realtime;
 
 /// <summary>
 /// مدل انتقال داده برای رویدادهای زنده خط تولید

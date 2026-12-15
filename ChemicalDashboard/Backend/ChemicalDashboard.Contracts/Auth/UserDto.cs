@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Auth;
+﻿namespace ChemicalDashboard.Contracts.Auth;
 
 /// <summary>
 /// اطلاعات عمومی کاربر بدون افشای داده‌های حساس

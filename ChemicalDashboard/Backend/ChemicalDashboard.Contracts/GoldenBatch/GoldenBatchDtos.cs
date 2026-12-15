@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.GoldenBatch;
+﻿namespace ChemicalDashboard.Contracts.GoldenBatch;
 
 /// <summary>
 /// پارامترهای فیلتر داشبورد بچ طلایی

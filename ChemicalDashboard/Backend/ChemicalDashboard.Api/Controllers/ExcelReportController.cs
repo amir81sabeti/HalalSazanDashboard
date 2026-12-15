@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Services;
+﻿using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Chart;
 using ChemicalDashboard.Contracts.Common;
 using ChemicalDashboard.Contracts.ExcelReport;

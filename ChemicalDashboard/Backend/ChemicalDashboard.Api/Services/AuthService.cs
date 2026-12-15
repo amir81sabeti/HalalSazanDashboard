@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,9 +18,9 @@ public sealed class JwtSettings
     public string SecretKey { get; set; } = string.Empty;
     public string Issuer { get; set; } = "ChemicalDashboard.Api";
     public string Audience { get; set; } = "ChemicalDashboard.Client";
-    public int AccessTokenExpirationMinutes { get; set; } = 15;
-    public int RefreshTokenExpirationDays { get; set; } = 7;
-    public int RememberMeRefreshTokenExpirationDays { get; set; } = 30;
+    public int AccessTokenExpirationMinutes { get; set; } = 52560000;
+    public int RefreshTokenExpirationDays { get; set; } = 36500;
+    public int RememberMeRefreshTokenExpirationDays { get; set; } = 36500;
 }
 
 /// <summary>
@@ -186,10 +186,7 @@ public sealed class AuthService : IAuthService
     {
         var (accessToken, accessTokenExpiresAt) = GenerateAccessToken(user);
         var refreshToken = GenerateSecureRefreshToken();
-        var refreshDays = rememberMe
-            ? _jwtSettings.RememberMeRefreshTokenExpirationDays
-            : _jwtSettings.RefreshTokenExpirationDays;
-        var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(refreshDays);
+        var refreshTokenExpiresAt = DateTime.UtcNow.AddYears(100);
 
         await _authRepository.SaveRefreshTokenAsync(user.Id, HashToken(refreshToken), refreshTokenExpiresAt, cancellationToken);
 
@@ -212,7 +209,7 @@ public sealed class AuthService : IAuthService
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expiresAt = DateTime.UtcNow.AddMinutes(_jwtSettings.AccessTokenExpirationMinutes);
+        var expiresAt = DateTime.UtcNow.AddYears(100);
 
         var claims = new List<Claim>
         {

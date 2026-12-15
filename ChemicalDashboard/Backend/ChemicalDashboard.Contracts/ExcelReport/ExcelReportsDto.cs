@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.ExcelReport;
+﻿namespace ChemicalDashboard.Contracts.ExcelReport;
 
 public sealed class ExcelTahmasbiSummaryDto
 {

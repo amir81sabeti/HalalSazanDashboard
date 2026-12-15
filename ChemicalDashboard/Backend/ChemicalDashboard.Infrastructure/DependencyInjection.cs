@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Data;
+﻿using ChemicalDashboard.Application.Interfaces.Data;
 using ChemicalDashboard.Application.Interfaces.Health;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Infrastructure.Data;

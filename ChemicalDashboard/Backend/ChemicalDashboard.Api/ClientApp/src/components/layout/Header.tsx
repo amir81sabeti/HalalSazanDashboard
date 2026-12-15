@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Menu, Database, Activity, Zap, Radio, ChevronDown, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Menu, Database, Activity, Zap, Radio, ChevronDown, ArrowLeft, LogOut, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useDatabaseHealth, useApiHealth } from '@/services/queries/useHealthQueries';
 import { useRealtime } from '@/services/realtime/RealtimeContext';
+import { useAuth } from '@/services/auth/AuthContext';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -10,11 +11,23 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { data: apiHealth, isError: isApiError } = useApiHealth();
   const { data: dbHealth, isError: isDbError } = useDatabaseHealth();
   const { isConnected: isSignalRConnected, isPulsing, triggerTestPulse, latestActiveBatches, fetchLatestActiveBatches } = useRealtime();
 
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const isDbConnected = dbHealth?.status === 'Healthy' && !isDbError;
   const isApiConnected = apiHealth?.status === 'Healthy' && !isApiError;
@@ -144,6 +157,26 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
             <div className="hidden 2xl:flex flex-col text-left font-sans text-slate-200 leading-tight border-r border-slate-700/60 pr-3 mr-1">
               <span className="text-[11px] font-bold text-white tracking-wide">Process Data</span>
               <span className="text-[10px] text-amber-400">Better Decisions</span>
+            </div>
+
+            {/* نشان کاربر جاری و دکمه خروج از حساب کاربری */}
+            <div className="flex items-center gap-2 border-r border-slate-700/60 pr-2.5 mr-0.5">
+              {user && (
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 text-slate-200 text-[11px] font-bold">
+                  <User className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{user.fullName || user.username}</span>
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={handleLogout}
+                title="خروج از حساب کاربری و ابطال نشست"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-rose-500/20 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/40 hover:border-rose-500 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{isLoggingOut ? 'در حال خروج...' : 'خروج'}</span>
+              </button>
             </div>
           </div>
         </div>

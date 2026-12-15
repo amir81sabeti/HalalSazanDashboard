@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import ReactECharts from 'echarts-for-react';
 import {
   FileSpreadsheet,
@@ -29,6 +29,7 @@ import {
   Check,
   RotateCcw,
   SlidersHorizontal,
+  GitCompare,
 } from 'lucide-react';
 import {
   TAHMASBI_REPORT_DATA,
@@ -51,8 +52,10 @@ import {
   useExcelMassBalance,
   useExcelRawLogs,
   useExcelFilterOptions,
+  useMultiBatchExcelCompare,
   ExcelFilterParams,
 } from '@/services/queries/useExcelReportData';
+import { MultiBatchCompareView } from '@/components/excel/MultiBatchCompareView';
 import { useBatches } from '@/services/queries/useProcessChartData';
 import { useToast } from '@/hooks/useToast';
 
@@ -117,6 +120,7 @@ export const ExcelReportsPage: React.FC = () => {
   const [toDateShamsi, setToDateShamsi] = useState<string>('');
   const [batchSearchTerm, setBatchSearchTerm] = useState<string>('');
   const [isSlicerOpen, setIsSlicerOpen] = useState<boolean>(true);
+  const [isCompareMode, setIsCompareMode] = useState<boolean>(false);
 
   const [dataSource, setDataSource] = useState<'db' | 'excel'>('db'); // پیش‌فرض: سرور و دیتابیس آنلاین
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -129,12 +133,32 @@ export const ExcelReportsPage: React.FC = () => {
   // واکشی لیست بچ‌ها از دیتابیس
   const { data: batches } = useBatches(reactorId);
 
-  // واکشی گزینه‌های آبشاری اسلایسرها از دیتابیس (مطابق اکسل)
+  // دیبانس هوشمند فیلترها برای جلوگیری از ارسال درخواست‌های تکراری هنگام انتخاب سریع چند بچ/ماه یا تایپ جستجو
+  const [debouncedMonths, setDebouncedMonths] = useState<number[]>(selectedMonths);
+  const [debouncedBatchNumbers, setDebouncedBatchNumbers] = useState<number[]>(selectedBatchNumbers);
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>(searchQuery);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMonths(selectedMonths);
+      setDebouncedBatchNumbers(selectedBatchNumbers);
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [selectedMonths, selectedBatchNumbers]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // واکشی گزینه‌های آبشاری اسلایسرها از دیتابیس (مطابق اکسل) با دیبانس
   const { data: filterOptions } = useExcelFilterOptions(
     reactorId,
     selectedYear,
-    selectedMonths.length > 0 ? selectedMonths.join(',') : undefined,
-    selectedBatchNumbers.length > 0 ? selectedBatchNumbers.join(',') : undefined
+    debouncedMonths.length > 0 ? debouncedMonths.join(',') : undefined,
+    debouncedBatchNumbers.length > 0 ? debouncedBatchNumbers.join(',') : undefined
   );
 
   const availableYears = useMemo(() => {
@@ -205,29 +229,29 @@ export const ExcelReportsPage: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => a.batchNumber - b.batchNumber);
   }, [filterOptions, batches, yearBatches, selectedMonths]);
 
-  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس
+  // تناظر شماره بچ‌های انتخابی به BatchId های دیتابیس (با استفاده از مقادیر دیبانس‌شده برای ارسال به سرور)
   const selectedBatchIds = useMemo(() => {
-    if (selectedBatchNumbers.length === 0) return [];
+    if (debouncedBatchNumbers.length === 0) return [];
     const source = filterOptions?.availableBatches && filterOptions.availableBatches.length > 0
       ? filterOptions.availableBatches
       : yearBatches;
     return source
-      .filter((b) => selectedBatchNumbers.includes(b.batchNumber))
+      .filter((b) => debouncedBatchNumbers.includes(b.batchNumber))
       .map((b) => b.batchId);
-  }, [filterOptions, yearBatches, selectedBatchNumbers]);
+  }, [filterOptions, yearBatches, debouncedBatchNumbers]);
 
   // پارامترهای فیلتر سرور (انتقال مالتی‌بچ، سال، ماه‌ها و بازه تاریخ به SP)
   const filterParams: ExcelFilterParams = useMemo(() => ({
     reactorId,
     batchId: selectedBatchIds.length === 1 ? selectedBatchIds[0] : undefined,
     batchIds: selectedBatchIds.length > 0 ? selectedBatchIds.join(',') : undefined,
-    batchNumbers: selectedBatchNumbers.length > 0 ? selectedBatchNumbers.join(',') : undefined,
+    batchNumbers: debouncedBatchNumbers.length > 0 ? debouncedBatchNumbers.join(',') : undefined,
     year: selectedYear,
-    month: selectedMonths.length === 1 ? selectedMonths[0] : undefined,
-    months: selectedMonths.length > 0 ? selectedMonths.join(',') : undefined,
+    month: debouncedMonths.length === 1 ? debouncedMonths[0] : undefined,
+    months: debouncedMonths.length > 0 ? debouncedMonths.join(',') : undefined,
     fromDateShamsi: fromDateShamsi || undefined,
     toDateShamsi: toDateShamsi || undefined,
-  }), [reactorId, selectedBatchIds, selectedBatchNumbers, selectedYear, selectedMonths, fromDateShamsi, toDateShamsi]);
+  }), [reactorId, selectedBatchIds, debouncedBatchNumbers, selectedYear, debouncedMonths, fromDateShamsi, toDateShamsi]);
 
   // توابع کنترل فیلتر رآکتور و سال
   const handleReactorChange = (rId: string) => {
@@ -319,32 +343,82 @@ export const ExcelReportsPage: React.FC = () => {
     };
   }, [selectedReactor, selectedYear, selectedMonths, selectedBatchNumbers, availableMonths.length]);
 
-  // واکشی داده‌های زنده از پایگاه داده SQL Server از طریق وب API
-  const { data: dbTahmasbi, isLoading: loadingTahmasbi, refetch: refetchTahmasbi } = useExcelTahmasbiReport(filterParams);
-  const { data: dbMonthly, isLoading: loadingMonthly, refetch: refetchMonthly } = useExcelMonthlyProduction(filterParams);
-  const { data: dbQuality, isLoading: loadingQuality, refetch: refetchQuality } = useExcelQualityStability(filterParams);
-  const { data: dbBreakdown, isLoading: loadingBreakdown, refetch: refetchBreakdown } = useExcelBreakdownReport(filterParams);
-  const { data: dbReactors, isLoading: loadingReactors, refetch: refetchReactors } = useExcelReactorComparison(selectedYear);
-  const { data: dbMassBalance, isLoading: loadingMassBalance, refetch: refetchMassBalance } = useExcelMassBalance(filterParams);
-  const { data: dbRawLogsPaged, isLoading: loadingRawLogs, refetch: refetchRawLogs } = useExcelRawLogs(
+  // واکشی هوشمند داده‌ها: فقط کوئری تب فعال اجرا می‌شود (به جای ۷ پروسیجر سنگین همزمان!)
+  const isDbMode = dataSource === 'db';
+  const normalQueryActive = isDbMode && !isCompareMode;
+
+  // لیست بچ‌های انتخابی برای حالت «مقایسه چند بچ» (حداکثر ۶ بچ همزمان)
+  const compareBatchDescriptors = useMemo(() => {
+    if (selectedBatchNumbers.length === 0) return [];
+    const byNum = new Map(uniqueBatches.map((b) => [b.batchNumber, b]));
+    return selectedBatchNumbers
+      .map((num) => byNum.get(num))
+      .filter((b): b is NonNullable<typeof b> => Boolean(b))
+      .slice(0, 6);
+  }, [selectedBatchNumbers, uniqueBatches]);
+
+  const {
+    dataByBatchId: compareDataByBatchId,
+    isLoading: loadingCompare,
+    isFetching: fetchingCompare,
+  } = useMultiBatchExcelCompare(
+    compareBatchDescriptors,
     filterParams,
-    searchQuery,
+    activeTab,
+    isDbMode && isCompareMode && compareBatchDescriptors.length >= 2
+  );
+
+  const { data: dbTahmasbi, isFetching: loadingTahmasbi, refetch: refetchTahmasbi } = useExcelTahmasbiReport(
+    filterParams,
+    normalQueryActive && activeTab === 'tahmasbi'
+  );
+  const { data: dbMonthly, isFetching: loadingMonthly, refetch: refetchMonthly } = useExcelMonthlyProduction(
+    filterParams,
+    undefined,
+    normalQueryActive && activeTab === 'monthly'
+  );
+  const { data: dbQuality, isFetching: loadingQuality, refetch: refetchQuality } = useExcelQualityStability(
+    filterParams,
+    normalQueryActive && activeTab === 'stability'
+  );
+  const { data: dbBreakdown, isFetching: loadingBreakdown, refetch: refetchBreakdown } = useExcelBreakdownReport(
+    filterParams,
+    normalQueryActive && activeTab === 'breakdown'
+  );
+  const { data: dbReactors, isFetching: loadingReactors, refetch: refetchReactors } = useExcelReactorComparison(
+    selectedYear,
+    normalQueryActive && activeTab === 'reactors'
+  );
+  const { data: dbMassBalance, isFetching: loadingMassBalance, refetch: refetchMassBalance } = useExcelMassBalance(
+    filterParams,
+    normalQueryActive && activeTab === 'massBalance'
+  );
+  const { data: dbRawLogsPaged, isFetching: loadingRawLogs, refetch: refetchRawLogs } = useExcelRawLogs(
+    filterParams,
+    debouncedSearchQuery,
     currentPage,
-    pageSize
+    pageSize,
+    normalQueryActive && activeTab === 'rawDatabase'
   );
 
   const isAnyLoading =
-    loadingTahmasbi || loadingMonthly || loadingQuality || loadingBreakdown || loadingReactors || loadingMassBalance;
+    (activeTab === 'tahmasbi' && loadingTahmasbi) ||
+    (activeTab === 'monthly' && loadingMonthly) ||
+    (activeTab === 'stability' && loadingQuality) ||
+    (activeTab === 'breakdown' && loadingBreakdown) ||
+    (activeTab === 'reactors' && loadingReactors) ||
+    (activeTab === 'massBalance' && loadingMassBalance) ||
+    (activeTab === 'rawDatabase' && loadingRawLogs);
 
   const handleRefreshAll = () => {
-    refetchTahmasbi();
-    refetchMonthly();
-    refetchQuality();
-    refetchBreakdown();
-    refetchReactors();
-    refetchMassBalance();
-    refetchRawLogs();
-    toast.success('داده‌های زنده از دیتابیس SQL Server با موفقیت بروزرسانی شدند.');
+    if (activeTab === 'tahmasbi') refetchTahmasbi();
+    else if (activeTab === 'monthly') refetchMonthly();
+    else if (activeTab === 'stability') refetchQuality();
+    else if (activeTab === 'breakdown') refetchBreakdown();
+    else if (activeTab === 'reactors') refetchReactors();
+    else if (activeTab === 'massBalance') refetchMassBalance();
+    else if (activeTab === 'rawDatabase') refetchRawLogs();
+    toast.success('داده‌های زنده تب فعال از دیتابیس SQL Server با موفقیت بروزرسانی شدند.');
   };
 
   // انتخاب داده‌های فعال بر اساس منبع (پایگاه داده سرور یا بنچ‌مارک اکسل)
@@ -1144,6 +1218,31 @@ export const ExcelReportsPage: React.FC = () => {
               </button>
             </div>
 
+            {/* دکمه مقایسه چند بچ در کنار هم روی تمام شیت‌ها (بدون تغییر در دیتای خروجی اصلی) */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsCompareMode((prev) => !prev);
+                if (!isCompareMode) {
+                  setIsSlicerOpen(true);
+                }
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all border shadow cursor-pointer ${
+                isCompareMode
+                  ? 'bg-gradient-to-r from-indigo-500 to-purple-600 text-white border-indigo-400 shadow-indigo-500/40 scale-[1.02]'
+                  : 'bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border-indigo-500/40 hover:border-indigo-400'
+              }`}
+              title="مقایسه همزمان چند بچ در کنار هم روی تمام شیت‌ها (بدون تغییر در دیتای خروجی اکسل و ورد)"
+            >
+              <GitCompare className="w-4 h-4" />
+              <span>{isCompareMode ? 'مقایسه چند بچ (فعال)' : 'مقایسه چند بچ'}</span>
+              {selectedBatchNumbers.length >= 2 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white font-mono text-[10px]">
+                  {Math.min(selectedBatchNumbers.length, 6)}
+                </span>
+              )}
+            </button>
+
             {/* دکمه باز/بسته کردن پنل بُرش‌دهنده‌ها */}
             <button
               type="button"
@@ -1519,6 +1618,22 @@ export const ExcelReportsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* ============================================================== */}
+      {/* حالت مقایسه چند بچ روی تمام شیت‌ها (بدون تأثیر بر خروجی اصلی) */}
+      {/* ============================================================== */}
+      {isCompareMode ? (
+        <MultiBatchCompareView
+          activeTab={activeTab}
+          compareBatches={compareBatchDescriptors}
+          availableBatches={uniqueBatches}
+          dataByBatchId={compareDataByBatchId}
+          isLoading={loadingCompare}
+          isFetching={fetchingCompare}
+          onToggleBatch={handleToggleBatch}
+          onExitCompare={() => setIsCompareMode(false)}
+        />
+      ) : (
+        <>
       {/* ============================================================== */}
       {/* تب ۱: خلاصه وضعیت و راندمان (Tahmasbi Report)                   */}
       {/* ============================================================== */}
@@ -2827,6 +2942,8 @@ export const ExcelReportsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

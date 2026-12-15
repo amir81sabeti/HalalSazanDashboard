@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.Test;
+﻿using ChemicalDashboard.Contracts.Test;
 
 namespace ChemicalDashboard.Application.Interfaces.Services;
 

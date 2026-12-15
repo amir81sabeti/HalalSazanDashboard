@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Chart;
+﻿namespace ChemicalDashboard.Contracts.Chart;
 
 /// <summary>
 /// مدل درخواست فیلتر نمودار فرآیند

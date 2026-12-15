@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Auth;
+﻿namespace ChemicalDashboard.Contracts.Auth;
 
 /// <summary>
 /// پاسخ موفق احراز هویت شامل توکن دسترسی و اطلاعات کاربر

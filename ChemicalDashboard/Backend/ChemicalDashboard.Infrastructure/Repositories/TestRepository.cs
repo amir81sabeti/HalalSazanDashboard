@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using ChemicalDashboard.Application.Interfaces.Data;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Contracts.Test;

@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Common;
+﻿using ChemicalDashboard.Application.Common;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.GoldenBatch;

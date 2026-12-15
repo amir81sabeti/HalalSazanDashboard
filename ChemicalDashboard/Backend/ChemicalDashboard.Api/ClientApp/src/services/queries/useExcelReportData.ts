@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries } from '@tanstack/react-query';
 import axios from 'axios';
 import {
   TahmasbiSummaryData,
@@ -51,8 +51,9 @@ export interface RawLogsPagedResponse {
 /**
  * دریافت گزارش خلاصه وضعیت تولید و راندمان‌ها (Tahmasbi Report) از سرور
  */
-export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
+export const useExcelTahmasbiReport = (filter: ExcelFilterParams, enabled: boolean = true) => {
   return useQuery<TahmasbiSummaryData>({
+    enabled,
     queryKey: [
       'excel-tahmasbi',
       filter.reactorId ?? 'all',
@@ -112,7 +113,8 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
         })),
       };
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -120,9 +122,9 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams) => {
 /**
  * دریافت روند تولید در ماه به تفکیک روز و تولید تجمعی از سرور
  */
-export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: number) => {
+export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: number, enabled: boolean = true) => {
   return useQuery<MonthlyProductionItem[]>({
-    queryKey: ['excel-monthly-production', filter.reactorId ?? 'all', filter.batchId ?? 'all', year ?? filter.year ?? 1404, filter.months ?? 'all'],
+    enabled,
     queryKey: [
       'excel-monthly-production',
       filter.reactorId ?? 'all',
@@ -142,7 +144,6 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
           batchId: filter.batchId,
           batchIds: filter.batchIds,
           batchNumbers: filter.batchNumbers,
-          year: year ?? filter.year ?? 1404,
           year: year ?? filter.year ?? 1405,
           month: filter.month,
           months: filter.months,
@@ -157,7 +158,8 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
         cumulative: Number(item.cumulativeAmount || item.CumulativeAmount || 0),
       }));
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -165,9 +167,9 @@ export const useExcelMonthlyProduction = (filter: ExcelFilterParams, year?: numb
 /**
  * دریافت گزارش پایداری کیفی سیستم در ۵ بازه استاندارد از سرور
  */
-export const useExcelQualityStability = (filter: ExcelFilterParams) => {
+export const useExcelQualityStability = (filter: ExcelFilterParams, enabled: boolean = true) => {
   return useQuery<QualityStabilityBracket[]>({
-    queryKey: ['excel-quality-stability', filter.reactorId ?? 'all', filter.batchId ?? 'all'],
+    enabled,
     queryKey: [
       'excel-quality-stability',
       filter.reactorId ?? 'all',
@@ -204,7 +206,8 @@ export const useExcelQualityStability = (filter: ExcelFilterParams) => {
         ratePerHour: Number(item.ratePerHour || item.RatePerHour || 0),
       }));
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -212,8 +215,9 @@ export const useExcelQualityStability = (filter: ExcelFilterParams) => {
 /**
  * دریافت گزارش جامع توقفات و راندمان از سرور
  */
-export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
+export const useExcelBreakdownReport = (filter: ExcelFilterParams, enabled: boolean = true) => {
   return useQuery<BreakdownReportResponse>({
+    enabled,
     queryKey: [
       'excel-breakdown',
       filter.reactorId ?? 'all',
@@ -264,7 +268,8 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
         })),
       };
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -272,8 +277,9 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams) => {
 /**
  * دریافت گزارش مقایسه تولید ماهانه رآکتورها از سرور
  */
-export const useExcelReactorComparison = (year?: number) => {
+export const useExcelReactorComparison = (year?: number, enabled: boolean = true) => {
   return useQuery<ReactorComparisonMonthItem[]>({
+    enabled,
     queryKey: ['excel-reactor-comparison', year ?? 1405],
     queryFn: async () => {
       const response = await axios.get<ApiResponse<any[]>>('/api/excelreport/reactor-comparison', {
@@ -289,7 +295,8 @@ export const useExcelReactorComparison = (year?: number) => {
         total: Number(item.total || item.Total || 0),
       }));
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -297,9 +304,9 @@ export const useExcelReactorComparison = (year?: number) => {
 /**
  * دریافت موازنه جرمی و بازده شیمیایی از سرور
  */
-export const useExcelMassBalance = (filter: ExcelFilterParams) => {
+export const useExcelMassBalance = (filter: ExcelFilterParams, enabled: boolean = true) => {
   return useQuery<MassBalanceItem[]>({
-    queryKey: ['excel-mass-balance', filter.reactorId ?? 'all', filter.batchId ?? 'all', filter.year ?? 'all', filter.months ?? 'all'],
+    enabled,
     queryKey: [
       'excel-mass-balance',
       filter.reactorId ?? 'all',
@@ -335,7 +342,8 @@ export const useExcelMassBalance = (filter: ExcelFilterParams) => {
         deviationLiter: Number(item.deviationLiter || item.DeviationLiter || 0),
       }));
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -347,10 +355,11 @@ export const useExcelRawLogs = (
   filter: ExcelFilterParams,
   search?: string,
   pageIndex: number = 1,
-  pageSize: number = 20
+  pageSize: number = 20,
+  enabled: boolean = true
 ) => {
   return useQuery<RawLogsPagedResponse>({
-    queryKey: ['excel-raw-logs', filter.reactorId ?? 'all', filter.batchId ?? 'all', search ?? '', pageIndex, pageSize],
+    enabled,
     queryKey: [
       'excel-raw-logs',
       filter.reactorId ?? 'all',
@@ -408,7 +417,8 @@ export const useExcelRawLogs = (
         })),
       };
     },
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 5 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 };
@@ -443,7 +453,203 @@ export const useExcelFilterOptions = (
         availableBatches: d.availableBatches ?? [],
       };
     },
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
+};
+
+
+export type ExcelTabKey =
+  | 'tahmasbi'
+  | 'monthly'
+  | 'stability'
+  | 'breakdown'
+  | 'reactors'
+  | 'massBalance'
+  | 'rawDatabase';
+
+export interface CompareBatchDescriptor {
+  batchId: number;
+  batchNumber: number;
+  reactorId: number;
+  logCount?: number;
+}
+
+/**
+ * واکشی موازی داده‌های هر بچ به صورت مجزا برای حالت «مقایسه چند بچ» در تمامی شیت‌های گزارش اکسل
+ * بدون هیچ تأثیری روی کوئری‌ها و خروجی‌های حالت عادی
+ */
+export const useMultiBatchExcelCompare = (
+  compareBatches: CompareBatchDescriptor[],
+  baseFilter: ExcelFilterParams,
+  activeTab: ExcelTabKey,
+  enabled: boolean
+) => {
+  const endpointTab: ExcelTabKey = activeTab === 'reactors' ? 'tahmasbi' : activeTab;
+
+  const queries = useQueries({
+    queries: compareBatches.map((batch) => ({
+      enabled: enabled && compareBatches.length > 0,
+      queryKey: [
+        'excel-compare-batch',
+        endpointTab,
+        batch.batchId,
+        batch.batchNumber,
+        baseFilter.reactorId ?? 'all',
+        baseFilter.year ?? 'all',
+        baseFilter.months ?? 'all',
+        baseFilter.fromDateShamsi ?? '',
+        baseFilter.toDateShamsi ?? '',
+      ],
+      queryFn: async () => {
+        const params = {
+          reactorId: baseFilter.reactorId,
+          batchId: batch.batchId,
+          batchIds: String(batch.batchId),
+          batchNumbers: String(batch.batchNumber),
+          year: baseFilter.year,
+          months: baseFilter.months,
+          fromDateShamsi: baseFilter.fromDateShamsi,
+          toDateShamsi: baseFilter.toDateShamsi,
+        };
+
+        if (endpointTab === 'tahmasbi') {
+          const res = await axios.get<ApiResponse<any>>('/api/excelreport/tahmasbi-report', { params });
+          const d = res.data.data || {};
+          return {
+            inputAlcoholLiter: Number(d.totalAlcoholLiter || d.TotalAlcoholLiter || d.inputAlcoholLiter || 0),
+            avgAlcoholDegree: Number(d.avgAlcoholDegree || d.AvgAlcoholDegree || 0),
+            inputAcidLiter: Number(d.totalAcidKg || d.TotalAcidKg || d.inputAcidLiter || 0),
+            outputAzeotropeLiter: Number(d.totalProductAmount || d.TotalProductAmount || d.outputAzeotropeLiter || 0),
+            avgAzeotropeDegree: Number(d.avgProductDegree || d.AvgProductDegree || d.avgAzeotropeDegree || 0),
+            outputWaterLiter: Number(d.totalWaterAmount || d.TotalWaterAmount || d.outputWaterLiter || 0),
+            acidInjectHours: Number(d.acidInjectHours || d.AcidInjectHours || 0),
+            alcoholInjectHours: Number(d.alcoholInjectHours || d.AlcoholInjectHours || 0),
+            productHours: Number(d.productHours || d.ProductHours || 0),
+            waterDrainHours: Number(d.waterDrainHours || d.WaterDrainHours || 0),
+            netProductionHours: Number(d.netProductionHours || d.NetProductionHours || 0),
+            stopHours: Number(d.stopHours || d.StopHours || 0),
+            totalProductionHours: Number(d.totalProductionHours || d.TotalProductionHours || 0),
+            productEfficiency: Number(d.productEfficiency || d.ProductEfficiency || 0),
+            waterEfficiency: Number(d.waterEfficiency || d.WaterEfficiency || 0),
+            productionEfficiency: Number(d.productionEfficiency || d.ProductionEfficiency || 0),
+            flowRates: (d.flowRates || d.FlowRates || []).map((f: any) => ({
+              name: f.name || f.Name,
+              inOperationRate: Number(f.inOperationRate || f.InOperationRate || 0),
+              overallRate: Number(f.overallRate || f.OverallRate || 0),
+              unit: f.unit || f.Unit || 'L/h',
+            })),
+          } as TahmasbiSummaryData;
+        }
+
+        if (endpointTab === 'monthly') {
+          const res = await axios.get<ApiResponse<any[]>>('/api/excelreport/monthly-production', { params });
+          return (res.data.data || []).map((item) => ({
+            date: item.dateStr || item.DateStr,
+            amount: Number(item.dailyAmount || item.DailyAmount || 0),
+            sharePercent: Number(item.sharePercent || item.SharePercent || 0),
+            cumulative: Number(item.cumulativeAmount || item.CumulativeAmount || 0),
+          })) as MonthlyProductionItem[];
+        }
+
+        if (endpointTab === 'stability') {
+          const res = await axios.get<ApiResponse<any[]>>('/api/excelreport/quality-stability', { params });
+          return (res.data.data || []).map((item) => ({
+            code: item.code || item.Code,
+            rangeName: item.rangeName || item.RangeName,
+            volumeLiter: Number(item.volumeLiter || item.VolumeLiter || 0),
+            volumePercent: Number(item.volumePercent || item.VolumePercent || 0),
+            hours: Number(item.hours || item.Hours || 0),
+            hoursPercent: Number(item.hoursPercent || item.HoursPercent || 0),
+            ratePerHour: Number(item.ratePerHour || item.RatePerHour || 0),
+          })) as QualityStabilityBracket[];
+        }
+
+        if (endpointTab === 'breakdown') {
+          const res = await axios.get<ApiResponse<any>>('/api/excelreport/breakdown', { params });
+          const d = res.data.data || {};
+          return {
+            productionHours: Number(d.productionHours || d.ProductionHours || 0),
+            totalStopHours: Number(d.totalStopHours || d.TotalStopHours || 0),
+            inProcessStopHours: Number(d.inProcessStopHours || d.InProcessStopHours || 0),
+            standbyStopHours: Number(d.standbyStopHours || d.StandbyStopHours || 0),
+            monthlyBreakdown: (d.monthlyBreakdown || d.MonthlyBreakdown || []).map((m: any) => ({
+              monthNumber: m.monthNumber || m.MonthNumber,
+              monthName: m.monthName || m.MonthName,
+              year: baseFilter.year ?? 1405,
+              productionHours: Number(m.productionHours || m.ProductionHours || 0),
+              stopHours: Number(m.stopHours || m.StopHours || 0),
+              availabilityPercent: Number(m.availabilityPercent || m.AvailabilityPercent || 0),
+            })),
+            stopReasons: (d.stopReasons || d.StopReasons || []).map((r: any) => ({
+              reason: r.reason || r.Reason,
+              hours: Number(r.hours || r.Hours || 0),
+              percent: Number(r.percent || r.Percent || 0),
+            })),
+            occurrenceTypes: (d.occurrenceTypes || d.OccurrenceTypes || []).map((o: any) => ({
+              occurrenceName: o.occurrenceName || o.OccurrenceName,
+              hours: Number(o.hours || o.Hours || 0),
+              percent: Number(o.percent || o.Percent || 0),
+            })),
+          } as BreakdownReportResponse;
+        }
+
+        if (endpointTab === 'massBalance') {
+          const res = await axios.get<ApiResponse<any[]>>('/api/excelreport/mass-balance', { params });
+          return (res.data.data || []).map((item) => ({
+            component: item.component || item.Component,
+            inputLiter: Number(item.inputLiter || item.InputLiter || 0),
+            outputLiter: Number(item.outputLiter || item.OutputLiter || 0),
+            remainingLiter: Number(item.remainingLiter || item.RemainingLiter || 0),
+            theoreticalKg: Number(item.theoreticalKg || item.TheoreticalKg || 0),
+            deviationLiter: Number(item.deviationLiter || item.DeviationLiter || 0),
+          })) as MassBalanceItem[];
+        }
+
+        const res = await axios.get<ApiResponse<any>>('/api/excelreport/raw-logs', {
+          params: { ...params, pageIndex: 1, pageSize: 15 },
+        });
+        const d = res.data.data || {};
+        return {
+          totalCount: d.totalCount || d.TotalCount || 0,
+          pageIndex: d.pageIndex || d.PageIndex || 1,
+          pageSize: d.pageSize || d.PageSize || 15,
+          items: (d.items || d.Items || []).map((l: any) => ({
+            id: l.id || l.Id,
+            date: l.dateStr || l.DateStr,
+            reactorNum: l.reactorNum || l.ReactorNum,
+            batchNum: l.batchNum || l.BatchNum,
+            inspectionTime: l.inspectionTime || l.InspectionTime,
+            alcoholIn: Number(l.alcoholIn || l.AlcoholIn || 0),
+            alcoholDeg: Number(l.alcoholDeg || l.AlcoholDeg || 0),
+            acidIn: Number(l.acidIn || l.AcidIn || 0),
+            acidNum: Number(l.acidNum || l.AcidNum || 0),
+            productAmount: Number(l.productAmount || l.ProductAmount || 0),
+            productDeg: Number(l.productDeg || l.ProductDeg || 0),
+            waterOut: Number(l.waterOut || l.WaterOut || 0),
+            reactorPress: Number(l.reactorPress || l.ReactorPress || 0),
+            distilTopTemp: Number(l.distilTopTemp || l.DistilTopTemp || 0),
+            refluxAmount: Number(l.refluxAmount || l.RefluxAmount || 0),
+            desc: l.desc || l.Desc || '',
+          })),
+        } as RawLogsPagedResponse;
+      },
+      staleTime: 5 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
+    })),
+  });
+
+  const dataByBatchId = new Map<number, any>();
+  compareBatches.forEach((b, idx) => {
+    if (queries[idx]?.data !== undefined) {
+      dataByBatchId.set(b.batchId, queries[idx].data);
+    }
+  });
+
+  return {
+    dataByBatchId,
+    isLoading: queries.some((q) => q.isLoading),
+    isFetching: queries.some((q) => q.isFetching),
+  };
 };

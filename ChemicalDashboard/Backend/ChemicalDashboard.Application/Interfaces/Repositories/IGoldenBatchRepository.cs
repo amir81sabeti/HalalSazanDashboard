@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.GoldenBatch;
+﻿using ChemicalDashboard.Contracts.GoldenBatch;
 
 namespace ChemicalDashboard.Application.Interfaces.Repositories;
 
