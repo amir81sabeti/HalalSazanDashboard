@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Health;
+﻿namespace ChemicalDashboard.Contracts.Health;
 
 /// <summary>
 /// مدل انتقال داده برای وضعیت سلامت سرویس و ارتباط با پایگاه داده

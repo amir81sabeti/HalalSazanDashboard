@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using ChemicalDashboard.Application.Interfaces.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;

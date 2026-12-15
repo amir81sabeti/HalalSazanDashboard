@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.Chart;
+﻿using ChemicalDashboard.Contracts.Chart;
 
 namespace ChemicalDashboard.Application.Interfaces.Repositories;
 

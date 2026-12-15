@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Services;
+﻿using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Chart;
 using ChemicalDashboard.Contracts.Common;
 using ChemicalDashboard.Contracts.ExcelReport;
@@ -123,5 +123,21 @@ public sealed class ExcelReportController : ControllerBase
         _logger.LogInformation("درخواست لاگ‌های خام پایگاه داده - صفحه {PageIndex}", pageIndex);
         var result = await _reportService.GetRawLogsAsync(filter, search, pageIndex, pageSize, cancellationToken);
         return Ok(ApiResponse<ExcelRawLogsPagedResultDto>.Ok(result, $"تعداد {result.Items.Count} رکورد با موفقیت دریافت شد."));
+    }
+
+    /// <summary>
+    /// دریافت گزینه‌های آبشاری فیلتر (سال‌های موجود، ماه‌های موجود، تاریخ‌ها و بچ‌ها) مطابق اسلایسر اکسل
+    /// </summary>
+    [HttpGet("filter-options")]
+    [ProducesResponseType(typeof(ApiResponse<ExcelFilterOptionsDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ExcelFilterOptionsDto>>> GetFilterOptions(
+        [FromQuery] int? reactorId,
+        [FromQuery] int? year,
+        [FromQuery] string? months,
+        [FromQuery] string? batchNumbers,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _reportService.GetFilterOptionsAsync(reactorId, year, months, batchNumbers, cancellationToken);
+        return Ok(ApiResponse<ExcelFilterOptionsDto>.Ok(result, "گزینه‌های فیلتر با موفقیت بازیابی شد."));
     }
 }

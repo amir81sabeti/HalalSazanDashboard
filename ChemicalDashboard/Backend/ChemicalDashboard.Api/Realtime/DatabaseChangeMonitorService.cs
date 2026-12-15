@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using ChemicalDashboard.Application.Interfaces.Data;
 using Dapper;
 using Microsoft.Extensions.Hosting;

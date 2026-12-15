@@ -1,4 +1,4 @@
-namespace ChemicalDashboard.Contracts.Test;
+﻿namespace ChemicalDashboard.Contracts.Test;
 
 /// <summary>
 /// مدل انتقال داده (DTO) برای نمایش رکورد آزمایشی دریافتی از پایگاه داده

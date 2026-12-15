@@ -1,4 +1,4 @@
-BEGIN TRANSACTION;
+﻿BEGIN TRANSACTION;
 UPDATE dbo.BatchProductionLog SET OutputType = 1 WHERE Id = 3;
 UPDATE dbo.BatchProductionLog SET OutputType = 1 WHERE Id = 4;
 UPDATE dbo.BatchProductionLog SET OutputType = 1 WHERE Id = 5;

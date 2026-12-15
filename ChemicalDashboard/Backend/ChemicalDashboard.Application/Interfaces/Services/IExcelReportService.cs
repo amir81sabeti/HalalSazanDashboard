@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.Chart;
+﻿using ChemicalDashboard.Contracts.Chart;
 using ChemicalDashboard.Contracts.ExcelReport;
 
 namespace ChemicalDashboard.Application.Interfaces.Services;
@@ -12,4 +12,5 @@ public interface IExcelReportService
     Task<IReadOnlyList<ExcelReactorComparisonDto>> GetReactorComparisonReportAsync(int? year, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ExcelMassBalanceItemDto>> GetMassBalanceReportAsync(ChartFilterRequestDto filter, CancellationToken cancellationToken = default);
     Task<ExcelRawLogsPagedResultDto> GetRawLogsAsync(ChartFilterRequestDto filter, string? search, int pageIndex, int pageSize, CancellationToken cancellationToken = default);
+    Task<ExcelFilterOptionsDto> GetFilterOptionsAsync(int? reactorId, int? year, string? months, string? batchNumbers, CancellationToken cancellationToken = default);
 }

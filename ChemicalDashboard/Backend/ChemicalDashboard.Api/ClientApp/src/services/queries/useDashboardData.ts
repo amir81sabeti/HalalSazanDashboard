@@ -336,6 +336,7 @@ export function useDashboardData(filter?: ChartFilterParams) {
         batchSpeedAverages,
       };
     },
-    staleTime: 30000,
+    staleTime: 60000,
+    placeholderData: (prev) => prev,
   });
 }

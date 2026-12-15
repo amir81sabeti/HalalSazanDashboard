@@ -1,7 +1,15 @@
+﻿using System.Text;
+using System.Threading.RateLimiting;
 using ChemicalDashboard.Api.Middleware;
 using ChemicalDashboard.Api.Realtime;
+using ChemicalDashboard.Api.Services;
 using ChemicalDashboard.Application;
+using ChemicalDashboard.Application.Interfaces.Repositories;
+using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -44,17 +52,101 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// ثبت سرویس‌های فشرده‌سازی خودکار خروجی‌ها (Gzip/Brotli) جهت کاهش ۹۰ درصدی حجم تبادل داده
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
+
 // ثبت سرویس‌های لایه اپلیکیشن (Application Layer)
 builder.Services.AddApplicationServices();
 
 // ثبت سرویس‌های لایه زیرساخت (Infrastructure Layer) شامل ارتباط با دیتابیس و ریپازیتوری‌ها
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
+// پیکربندی تنظیمات JWT و احراز هویت
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtSettings = jwtSection.Get<JwtSettings>() ?? new JwtSettings();
+if (string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+{
+    if (builder.Environment.IsDevelopment())
+    {
+        jwtSettings.SecretKey = "DevOnly_ChemicalDashboard_SuperSecretKey_ChangeInProduction_2026!";
+    }
+    else
+    {
+        throw new InvalidOperationException("Jwt:SecretKey must be configured via environment variables in production.");
+    }
+}
+
+builder.Services.Configure<JwtSettings>(options =>
+{
+    options.SecretKey = jwtSettings.SecretKey;
+    options.Issuer = jwtSettings.Issuer;
+    options.Audience = jwtSettings.Audience;
+    options.AccessTokenExpirationMinutes = jwtSettings.AccessTokenExpirationMinutes;
+    options.RefreshTokenExpirationDays = jwtSettings.RefreshTokenExpirationDays;
+    options.RememberMeRefreshTokenExpirationDays = jwtSettings.RememberMeRefreshTokenExpirationDays;
+});
+
+builder.Services.AddScoped<IAuthService, AuthService>();
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = false,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = jwtSettings.Issuer,
+        ValidAudience = jwtSettings.Audience,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
+        ClockSkew = TimeSpan.Zero
+    };
+});
+
+builder.Services.AddAuthorization();
+
+// محدودسازی نرخ درخواست‌های ورود برای جلوگیری از حملات Brute Force
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("AuthLoginPolicy", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
 var app = builder.Build();
+
+// ایجاد کاربر مدیر اولیه در صورت تنظیم متغیرهای محیطی
+var bootstrapUsername = builder.Configuration["AdminBootstrap:Username"] ?? Environment.GetEnvironmentVariable("ADMIN_BOOTSTRAP_USERNAME");
+var bootstrapPassword = builder.Configuration["AdminBootstrap:Password"] ?? Environment.GetEnvironmentVariable("ADMIN_BOOTSTRAP_PASSWORD");
+var bootstrapFullName = builder.Configuration["AdminBootstrap:FullName"] ?? Environment.GetEnvironmentVariable("ADMIN_BOOTSTRAP_FULLNAME") ?? "مدیر سیستم";
+if (!string.IsNullOrWhiteSpace(bootstrapUsername) && !string.IsNullOrWhiteSpace(bootstrapPassword))
+{
+    using var scope = app.Services.CreateScope();
+    var authRepo = scope.ServiceProvider.GetRequiredService<IAuthRepository>();
+    await authRepo.EnsureSeedAdminAsync(bootstrapUsername, bootstrapPassword, bootstrapFullName);
+}
 
 // =========================================================================
 // ۲. پیکربندی پایپ‌لاین درخواست‌های HTTP (Middleware Pipeline)
 // =========================================================================
+
+// فعال‌سازی فشرده‌سازی بلادرنگ پاسخ‌ها
+app.UseResponseCompression();
 
 // فعال‌سازی میدل‌ویر مدیریت متمرکز خطاها برای جلوگیری از افشای جزییات داخلی به کلاینت
 app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -99,12 +191,31 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// فعال‌سازی سرویس‌دهی فایل‌های استاتیک فرانت‌اند کامپایل شده در wwwroot
+// فعال‌سازی سرویس‌دهی فایل‌های استاتیک فرانت‌اند کامپایل شده در wwwroot با هدرهای کش دائمی مرورگر
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var path = ctx.File.Name;
+        if (ctx.Context.Request.Path.StartsWithSegments("/assets") || path.EndsWith(".woff") || path.EndsWith(".woff2"))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+        else
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=3600";
+        }
+    }
+});
 
 // فعال‌سازی سیاست CORS جهت برقراری ارتباط با رابط کاربری در محیط توسعه مستقل
 app.UseCors("AllowFrontend");
+
+// فعال‌سازی محدودکننده نرخ درخواست و احراز هویت JWT
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // تغییر مسیر درخواست‌های HTTP به HTTPS (در محیط عملیاتی)
 // app.UseHttpsRedirection();

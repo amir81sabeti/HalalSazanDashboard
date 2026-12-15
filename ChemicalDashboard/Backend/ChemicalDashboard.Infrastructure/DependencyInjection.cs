@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Data;
+﻿using ChemicalDashboard.Application.Interfaces.Data;
 using ChemicalDashboard.Application.Interfaces.Health;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Infrastructure.Data;
@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessChartRepository, ProcessChartRepository>();
         services.AddScoped<IExcelReportRepository, ExcelReportRepository>();
         services.AddScoped<IGoldenBatchRepository, GoldenBatchRepository>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
 
         // سرویس بررسی سلامت پایگاه داده به صورت Scoped
         services.AddScoped<IDatabaseHealthCheck, DatabaseHealthCheck>();

@@ -1,4 +1,4 @@
-using ChemicalDashboard.Application.Interfaces.Services;
+﻿using ChemicalDashboard.Application.Interfaces.Services;
 using ChemicalDashboard.Contracts.Common;
 using ChemicalDashboard.Contracts.GoldenBatch;
 using Microsoft.AspNetCore.Mvc;

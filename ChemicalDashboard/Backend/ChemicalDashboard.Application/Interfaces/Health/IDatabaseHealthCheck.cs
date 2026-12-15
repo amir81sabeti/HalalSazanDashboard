@@ -1,4 +1,4 @@
-using ChemicalDashboard.Contracts.Health;
+﻿using ChemicalDashboard.Contracts.Health;
 
 namespace ChemicalDashboard.Application.Interfaces.Health;
 
