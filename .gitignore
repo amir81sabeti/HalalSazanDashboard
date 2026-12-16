@@ -480,3 +480,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Local environment configuration and packages
+**/appsettings.json
+**/appsettings.Development.json
+local_packages/
+**/nuget.config
