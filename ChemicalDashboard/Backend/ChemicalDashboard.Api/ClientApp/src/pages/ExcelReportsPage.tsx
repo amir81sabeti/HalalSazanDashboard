@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import ReactECharts from 'echarts-for-react';
 import {
   FileSpreadsheet,
+  FileText,
   Layers,
   PieChart as PieIcon,
   BarChart3,
@@ -92,6 +93,14 @@ import {
   exportTahmasbiTableToWord,
   TahmasbiExportMeta,
 } from '@/utils/tahmasbiExportUtils';
+import {
+  exportExcelReportToWord,
+  exportSingleChartToWord,
+  ExcelWordSectionType,
+  SingleChartExportKey,
+  ExcelFullExportData,
+  ExcelFullExportMeta,
+} from '@/utils/excelFullWordExportUtils';
 
 const ALL_MONTHS = [
   { m: 1, name: 'فروردین', short: '۰۱ فروردین' },
@@ -125,6 +134,7 @@ export const ExcelReportsPage: React.FC = () => {
   const [dataSource, setDataSource] = useState<'db' | 'excel'>('db'); // پیش‌فرض: سرور و دیتابیس آنلاین
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [isExportingWord, setIsExportingWord] = useState<boolean>(false);
   const pageSize = 10;
 
   // شناسه رآکتور انتخابی (۱ برای رآکتور ۳، ۲ برای رآکتور ۴)
@@ -503,6 +513,110 @@ export const ExcelReportsPage: React.FC = () => {
   }, [dataSource, dbRawLogsPaged, rawLogsItems.length]);
 
   const totalPages = Math.ceil(totalRawCount / pageSize) || 1;
+
+  // صدور گزارش کامل ورد (.doc) برای کل صفحه (هر ۷ شیت) یا تب فعال
+  const handleExportWord = async (section: ExcelWordSectionType) => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    try {
+      const fullMeta: ExcelFullExportMeta = {
+        ...exportMeta,
+        dataSourceLabel: dataSource === 'db' ? 'دیتابیس سرور (Live SQL)' : 'داده‌های فایل اکسل',
+        dateRangeText:
+          fromDateShamsi || toDateShamsi
+            ? `${fromDateShamsi || availableDates[0] || '-'} تا ${toDateShamsi || availableDates[availableDates.length - 1] || '-'}`
+            : `تمامی ${availableDates.length || 'روزهای'} موجود`,
+      };
+
+      let fullData: ExcelFullExportData;
+
+      if (section === 'all' && dataSource === 'db') {
+        const [
+          resTahmasbi,
+          resMonthly,
+          resQuality,
+          resBreakdown,
+          resReactors,
+          resMassBalance,
+          resRawLogs,
+        ] = await Promise.all([
+          dbTahmasbi ? Promise.resolve({ data: dbTahmasbi }) : refetchTahmasbi(),
+          dbMonthly ? Promise.resolve({ data: dbMonthly }) : refetchMonthly(),
+          dbQuality ? Promise.resolve({ data: dbQuality }) : refetchQuality(),
+          dbBreakdown ? Promise.resolve({ data: dbBreakdown }) : refetchBreakdown(),
+          dbReactors ? Promise.resolve({ data: dbReactors }) : refetchReactors(),
+          dbMassBalance ? Promise.resolve({ data: dbMassBalance }) : refetchMassBalance(),
+          dbRawLogsPaged ? Promise.resolve({ data: dbRawLogsPaged }) : refetchRawLogs(),
+        ]);
+
+        fullData = {
+          tahmasbi: resTahmasbi.data ?? tahmasbiData,
+          monthly: resMonthly.data ?? monthlyProductionList,
+          stability: resQuality.data ?? qualityStabilityList,
+          breakdown: resBreakdown.data ?? breakdownData,
+          reactors: resReactors.data ?? reactorComparisonList,
+          massBalance: resMassBalance.data ?? massBalanceList,
+          rawLogs: resRawLogs.data?.items ?? rawLogsItems,
+          rawLogsTotalCount: resRawLogs.data?.totalCount ?? totalRawCount,
+        };
+      } else {
+        fullData = {
+          tahmasbi: tahmasbiData,
+          monthly: monthlyProductionList,
+          stability: qualityStabilityList,
+          breakdown: breakdownData,
+          reactors: reactorComparisonList,
+          massBalance: massBalanceList,
+          rawLogs: rawLogsItems,
+          rawLogsTotalCount: totalRawCount,
+        };
+      }
+
+      exportExcelReportToWord(section, fullData, fullMeta);
+      toast.success(
+        section === 'all'
+          ? 'فایل ورد جامع شامل تمام داده‌های صفحه (هر ۷ شیت) با موفقیت ایجاد و دانلود شد.'
+          : 'فایل ورد تب انتخابی با موفقیت ایجاد و دانلود شد.'
+      );
+    } catch (err) {
+      console.error('Word export error:', err);
+      toast.error('خطا در دریافت داده‌ها برای صدور فایل ورد. لطفاً دوباره تلاش کنید.');
+    } finally {
+      setIsExportingWord(false);
+    }
+  };
+
+  // صدور خروجی ورد (.doc) اختصاصی برای هر نمودار
+  const handleExportSingleChartWord = (chartKey: SingleChartExportKey) => {
+    try {
+      const fullMeta: ExcelFullExportMeta = {
+        ...exportMeta,
+        dataSourceLabel: dataSource === 'db' ? 'دیتابیس سرور (Live SQL)' : 'داده‌های فایل اکسل',
+        dateRangeText:
+          fromDateShamsi || toDateShamsi
+            ? `${fromDateShamsi || availableDates[0] || '-'} تا ${toDateShamsi || availableDates[availableDates.length - 1] || '-'}`
+            : `تمامی ${availableDates.length || 'روزهای'} موجود`,
+      };
+      exportSingleChartToWord(
+        chartKey,
+        {
+          tahmasbi: tahmasbiData,
+          monthly: monthlyProductionList,
+          stability: qualityStabilityList,
+          breakdown: breakdownData,
+          reactors: reactorComparisonList,
+          massBalance: massBalanceList,
+          rawLogs: rawLogsItems,
+          rawLogsTotalCount: totalRawCount,
+        },
+        fullMeta
+      );
+      toast.success('فایل ورد شامل تصویر نمودار با کیفیت بالا و جدول داده‌ها با موفقیت دانلود شد.');
+    } catch (err) {
+      console.error('Single chart word export error:', err);
+      toast.error('خطا در صدور فایل ورد نمودار.');
+    }
+  };
 
   // خروجی اکسل استاندارد (.xlsx) با فونت و اینکودینگ بی‌نقص فارسی
   const exportToExcelXlsx = () => {
@@ -1282,6 +1396,34 @@ export const ExcelReportsPage: React.FC = () => {
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-white" />
               <span>دانلود اکسل (.xlsx)</span>
+            </button>
+
+            {/* دکمه دانلود خروجی ورد تب فعال */}
+            <button
+              type="button"
+              onClick={() => handleExportWord(activeTab)}
+              disabled={isExportingWord}
+              title="دانلود خروجی ورد (.doc) مربوط به تب فعال فعلی"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-950/80 hover:bg-sky-900 text-sky-200 text-xs font-bold transition border border-sky-500/40 shadow-md cursor-pointer disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5 text-sky-400" />
+              <span>ورد تب فعال (.doc)</span>
+            </button>
+
+            {/* دکمه دانلود خروجی جامع ورد کل صفحه (همه ۷ شیت) */}
+            <button
+              type="button"
+              onClick={() => handleExportWord('all')}
+              disabled={isExportingWord}
+              title="دانلود فایل ورد جامع شامل تمام داده‌های صفحه جامع‌گیری اکسل (هر ۷ تب)"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold transition border border-blue-400/40 shadow-md shadow-blue-950/40 cursor-pointer disabled:opacity-50"
+            >
+              {isExportingWord ? (
+                <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 text-white" />
+              )}
+              <span>{isExportingWord ? 'درحال آماده‌سازی ورد...' : 'خروجی جامع ورد (کل صفحه)'}</span>
             </button>
           </div>
         </div>
@@ -2228,7 +2370,7 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* نمودار اصلی تولید در ماه (Chart 2 در اکسل) */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
               <div>
                 <h3 className="text-base font-black text-white flex items-center gap-2">
                   <TrendingUp className="w-5 h-5 text-cyan-400" />
@@ -2238,6 +2380,15 @@ export const ExcelReportsPage: React.FC = () => {
                   روند پیشرفت حجم خروجی آیزوتروپ حاصل از استورد پروسیجر سرور بر اساس رآکتور و بچ انتخابی
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => handleExportSingleChartWord('monthlyProduction')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+                title="خروجی ورد این نمودار (.doc)"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد نمودار (.doc)</span>
+              </button>
             </div>
             <div className="h-80 w-full">
               <ReactECharts option={monthlyProductionOption} style={{ height: '100%', width: '100%' }} />
@@ -2246,7 +2397,17 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* جدول داده‌های تفکیکی روزانه شیت */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-sm font-black text-white mb-4">جدول داده‌های تولید روزانه (Pivot Data)</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-white">جدول داده‌های تولید روزانه (Pivot Data)</h3>
+              <button
+                type="button"
+                onClick={() => handleExportWord('monthly')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد این بخش (.doc)</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -2309,10 +2470,21 @@ export const ExcelReportsPage: React.FC = () => {
           {/* دو نمودار دایره‌ای پایداری کیفی اکسل (Chart 3 و Chart 4) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-              <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                <PieIcon className="w-4 h-4 text-emerald-400" />
-                <span>میزان آیزوتروپ در بازه‌های کیفی (Chart 3)</span>
-              </h3>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <PieIcon className="w-4 h-4 text-emerald-400" />
+                  <span>میزان آیزوتروپ در بازه‌های کیفی (Chart 3)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleChartWord('qualityVolume')}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[11px] font-bold transition cursor-pointer shrink-0"
+                  title="خروجی ورد این نمودار (.doc)"
+                >
+                  <FileText className="w-3 h-3 text-blue-400" />
+                  <span>ورد</span>
+                </button>
+              </div>
               <p className="text-xs text-slate-400 mb-4">
                 توزیع حجمی در ۵ بازه استاندارد مهندسی شیمی - محاسبه شده مستقیم از دیتابیس
               </p>
@@ -2322,10 +2494,21 @@ export const ExcelReportsPage: React.FC = () => {
             </div>
 
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-              <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                <PieIcon className="w-4 h-4 text-cyan-400" />
-                <span>میزان ساعات پایداری سیستم (Chart 4)</span>
-              </h3>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <PieIcon className="w-4 h-4 text-cyan-400" />
+                  <span>میزان ساعات پایداری سیستم (Chart 4)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleChartWord('qualityHours')}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[11px] font-bold transition cursor-pointer shrink-0"
+                  title="خروجی ورد این نمودار (.doc)"
+                >
+                  <FileText className="w-3 h-3 text-blue-400" />
+                  <span>ورد</span>
+                </button>
+              </div>
               <p className="text-xs text-slate-400 mb-4">
                 سهم زمانی کارکرد رآکتور در بازه‌های خلوص مختلف
               </p>
@@ -2337,7 +2520,17 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* جدول ماتریس تفکیکی پایداری کیفی */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-sm font-black text-white mb-4">جدول محاسباتی پایداری کیفی و نرخ تولید در هر رده خلوص</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-white">جدول محاسباتی پایداری کیفی و نرخ تولید در هر رده خلوص</h3>
+              <button
+                type="button"
+                onClick={() => handleExportWord('stability')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد این بخش (.doc)</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -2459,9 +2652,18 @@ export const ExcelReportsPage: React.FC = () => {
                   <span>مجموع ساعات تولید و توقف به تفکیک ماه (Breakdown Report - Chart 6)</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  مقایسه ساعات فعال تولید و ساعات توقف رآکتور به تفکیک ۱۲ ماه سال ۱۴۰۴ (تجمیع شده تا سقف ۷۲۰ الی ۷۴۴ ساعت در ماه)
+                  مقایسه ساعات فعال تولید و ساعات توقف رآکتور به تفکیک ۱۲ ماه سال {selectedYear} (تجمیع شده تا سقف ۷۲۰ الی ۷۴۴ ساعت در ماه)
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => handleExportSingleChartWord('breakdownMonthly')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer shrink-0"
+                title="خروجی ورد این نمودار (.doc)"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد نمودار (.doc)</span>
+              </button>
             </div>
             <div className="h-80 w-full">
               <ReactECharts option={breakdownMonthlyBarOption} style={{ height: '100%', width: '100%' }} />
@@ -2472,10 +2674,21 @@ export const ExcelReportsPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* چارت ۹: سهم زمانی دلایل توقفات */}
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col">
-              <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                <PieIcon className="w-4 h-4 text-rose-400" />
-                <span>سهم زمانی دلایل توقفات (Chart 9)</span>
-              </h3>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <PieIcon className="w-4 h-4 text-rose-400" />
+                  <span>سهم زمانی دلایل توقفات (Chart 9)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleChartWord('breakdownReasons')}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition cursor-pointer shrink-0"
+                  title="خروجی ورد این نمودار (.doc)"
+                >
+                  <FileText className="w-3 h-3 text-blue-400" />
+                  <span>ورد</span>
+                </button>
+              </div>
               <p className="text-[11px] text-slate-400 mb-2">تفکیک علل ۶ گانه توقفات برحسب درصد و ساعت</p>
               <div className="h-64 w-full mt-auto">
                 <ReactECharts option={stopReasonsOption} style={{ height: '100%', width: '100%' }} />
@@ -2484,10 +2697,21 @@ export const ExcelReportsPage: React.FC = () => {
 
             {/* چارت ۴: مجموع ساعات توقفات (بین تولید vs حین تولید) */}
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col">
-              <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                <PieIcon className="w-4 h-4 text-cyan-400" />
-                <span>مجموع ساعات توقفات (تفکیک نوع وقوع)</span>
-              </h3>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <PieIcon className="w-4 h-4 text-cyan-400" />
+                  <span>مجموع ساعات توقفات (تفکیک نوع وقوع)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleChartWord('breakdownOccurrence')}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition cursor-pointer shrink-0"
+                  title="خروجی ورد این نمودار (.doc)"
+                >
+                  <FileText className="w-3 h-3 text-blue-400" />
+                  <span>ورد</span>
+                </button>
+              </div>
               <p className="text-[11px] text-slate-400 mb-2">مقایسه توقف بین دو بچ (Standby) و حین تولید (In-Process)</p>
               <div className="h-64 w-full mt-auto">
                 <ReactECharts option={occurrencePieOption} style={{ height: '100%', width: '100%' }} />
@@ -2496,10 +2720,21 @@ export const ExcelReportsPage: React.FC = () => {
 
             {/* چارت ۲: سهم ساعات تولید و توقفات */}
             <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col">
-              <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                <PieIcon className="w-4 h-4 text-amber-400" />
-                <span>سهم ساعات تولید و توقفات</span>
-              </h3>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <PieIcon className="w-4 h-4 text-amber-400" />
+                  <span>سهم ساعات تولید و توقفات</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleChartWord('breakdownProdStop')}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[10px] font-bold transition cursor-pointer shrink-0"
+                  title="خروجی ورد این نمودار (.doc)"
+                >
+                  <FileText className="w-3 h-3 text-blue-400" />
+                  <span>ورد</span>
+                </button>
+              </div>
               <p className="text-[11px] text-slate-400 mb-2">نسبت زمان تولید خالص به کل توقفات در دوره انتخابی</p>
               <div className="h-64 w-full mt-auto">
                 <ReactECharts option={productionStopSharePieOption} style={{ height: '100%', width: '100%' }} />
@@ -2509,7 +2744,17 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* جدول ماهانه توقفات */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-sm font-black text-white mb-4">جدول مقایسه ماهانه قابلیت اطمینان و نرخ دسترسی</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-white">جدول مقایسه ماهانه قابلیت اطمینان و نرخ دسترسی</h3>
+              <button
+                type="button"
+                onClick={() => handleExportWord('breakdown')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد گزارش توقفات (.doc)</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -2562,10 +2807,21 @@ export const ExcelReportsPage: React.FC = () => {
       {activeTab === 'reactors' && (
         <div className="space-y-6 animate-fade-in">
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-base font-black text-white flex items-center gap-2 mb-1">
-              <Factory className="w-5 h-5 text-amber-400" />
-              <span>مقایسه حجم تولید رآکتورهای ۳، ۴ و ۳۶ (Chart 1 در اکسل)</span>
-            </h3>
+            <div className="flex items-start justify-between gap-2 mb-1 flex-wrap">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Factory className="w-5 h-5 text-amber-400" />
+                <span>مقایسه حجم تولید رآکتورهای ۳، ۴ و ۳۶ (Chart 1 در اکسل)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => handleExportSingleChartWord('reactorComparison')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+                title="خروجی ورد این نمودار (.doc)"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد نمودار (.doc)</span>
+              </button>
+            </div>
             <p className="text-xs text-slate-400 mb-4">
               نمودار مقایسه‌ای خروجی آیزوتروپ رآکتورها به تفکیک ماه‌ها - محاسبه شده مستقیم از دیتابیس
             </p>
@@ -2576,7 +2832,17 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* جدول ماتریسی مقایسه رآکتورها */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-sm font-black text-white mb-4">جدول تجمیعی تولید به تفکیک رآکتور و ماه (Pivot Table)</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-white">جدول تجمیعی تولید به تفکیک رآکتور و ماه (Pivot Table)</h3>
+              <button
+                type="button"
+                onClick={() => handleExportWord('reactors')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد این بخش (.doc)</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -2659,7 +2925,17 @@ export const ExcelReportsPage: React.FC = () => {
 
           {/* جدول موازنه جرمی اجزا */}
           <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl">
-            <h3 className="text-sm font-black text-white mb-4">جدول موازنه جرمی ورودی، خروجی و انحرافات (Mass Balance)</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-white">جدول موازنه جرمی ورودی، خروجی و انحرافات (Mass Balance)</h3>
+              <button
+                type="button"
+                onClick={() => handleExportWord('massBalance')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد این بخش (.doc)</span>
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -2727,12 +3003,20 @@ export const ExcelReportsPage: React.FC = () => {
                 className="bg-transparent text-xs text-white outline-none w-full placeholder:text-slate-500"
               />
             </div>
-            <div className="text-xs text-slate-400 flex items-center gap-2">
+            <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap">
               {loadingRawLogs && <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />}
               <span>
                 نمایش رکوردهای <span className="text-white font-bold">{rawLogsItems.length}</span> از مجموع{' '}
                 <span className="text-white font-bold">{totalRawCount.toLocaleString()}</span> رکورد ثبت شده در پایگاه داده
               </span>
+              <button
+                type="button"
+                onClick={() => handleExportWord('rawDatabase')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-xs font-bold transition cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>خروجی ورد لاگ‌ها (.doc)</span>
+              </button>
             </div>
           </div>
 
