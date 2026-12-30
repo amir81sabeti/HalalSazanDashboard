@@ -19,6 +19,7 @@ export interface TahmasbiSummaryData {
   netProductionHours: number;
   stopHours: number;
   totalProductionHours: number;
+  batchCount?: number;
 
   acidInjectHoursFormatted?: string;
   alcoholInjectHoursFormatted?: string;
@@ -76,6 +77,15 @@ export interface StopOccurrenceItem {
   name: string;
   hours: number;
   percent: number;
+}
+
+export interface StopMatrixItem {
+  batchStopTypeId: number; // 1 = حین تولید, 2 = بین تولید
+  occurrenceName: string;
+  reason: string;
+  hours: number;
+  incidentCount: number;
+  avgHoursPerIncident: number;
 }
 
 export interface ReactorComparisonMonthItem {

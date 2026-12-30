@@ -49,6 +49,12 @@ export const PAGES_CONFIG = {
   goldenBatch: true,
 
   /**
+   * صفحه محاسبه‌گر هوشمند راندمان تولید (آدرس '/efficiency-calculator')
+   * پیاده‌سازی دقیق فرمول‌ها، جداول مرجع و سناریوهای مشابه فایل اکسل راندمان.xlsx
+   */
+  efficiencyCalculator: true,
+
+  /**
    * صفحه داده‌های تست و سلامت سرور (آدرس '/system-status')
    * بررسی اتصال به دیتابیس SQL Server و تست APIها
    */

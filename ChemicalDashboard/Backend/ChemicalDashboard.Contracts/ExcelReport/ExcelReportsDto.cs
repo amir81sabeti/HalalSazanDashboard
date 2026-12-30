@@ -1,4 +1,4 @@
-﻿namespace ChemicalDashboard.Contracts.ExcelReport;
+namespace ChemicalDashboard.Contracts.ExcelReport;
 
 public sealed class ExcelTahmasbiSummaryDto
 {
@@ -15,6 +15,7 @@ public sealed class ExcelTahmasbiSummaryDto
     public decimal WaterDrainHours { get; set; }
     public decimal NetProductionHours { get; set; }
     public decimal StopHours { get; set; }
+    public int BatchCount { get; set; }
     public decimal TotalProductionHours => NetProductionHours + StopHours;
 
     public decimal ProductEfficiency => NetProductionHours > 0 ? Math.Round((ProductHours / NetProductionHours) * 100m, 2) : 0m;
@@ -101,6 +102,16 @@ public sealed class ExcelBreakdownKpiDto
     public decimal StandbyStopHours { get; set; }
 }
 
+public sealed class ExcelStopMatrixItemDto
+{
+    public int BatchStopTypeId { get; set; }
+    public string OccurrenceName { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public decimal Hours { get; set; }
+    public int IncidentCount { get; set; }
+    public decimal AvgHoursPerIncident { get; set; }
+}
+
 public sealed class ExcelBreakdownReportDto
 {
     public decimal ProductionHours { get; set; }
@@ -110,6 +121,7 @@ public sealed class ExcelBreakdownReportDto
     public List<ExcelBreakdownMonthDto> MonthlyBreakdown { get; set; } = new();
     public List<ExcelStopReasonDto> StopReasons { get; set; } = new();
     public List<ExcelStopOccurrenceDto> OccurrenceTypes { get; set; } = new();
+    public List<ExcelStopMatrixItemDto> StopMatrix { get; set; } = new();
 }
 
 public sealed class ExcelReactorComparisonDto

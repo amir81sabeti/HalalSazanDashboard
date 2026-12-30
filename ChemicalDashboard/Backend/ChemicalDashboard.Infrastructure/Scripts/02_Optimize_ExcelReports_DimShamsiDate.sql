@@ -1,4 +1,4 @@
-﻿-- =========================================================================
+-- =========================================================================
 -- بهینه‌سازی فوق‌سریع گزارش‌های اکسل (بدون تغییر در ذره‌ای از محاسبات خروجی)
 -- جایگزینی فراخوانی Scalar UDF dbo.FarsiDate روی ۵۷ هزار ردیف با جدول DimShamsiDate
 -- =========================================================================
@@ -211,7 +211,8 @@ BEGIN
         CAST(ISNULL(SUM(CASE WHEN StopDurationMinutes IS NULL AND ProductSpeed > 0 AND OutputType = 1 THEN IntervalMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS ProductHours,
         CAST(ISNULL(SUM(CASE WHEN StopDurationMinutes IS NULL AND AGSpeed > 0 THEN IntervalMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS WaterDrainHours,
         CAST(ISNULL(SUM(CASE WHEN StopDurationMinutes IS NULL THEN IntervalMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS NetProductionHours,
-        CAST(ISNULL(SUM(CASE WHEN StopDurationMinutes IS NOT NULL THEN StopDurationMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS StopHours
+        CAST(ISNULL(SUM(CASE WHEN StopDurationMinutes IS NOT NULL THEN StopDurationMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS StopHours,
+        COUNT(DISTINCT BatchId) AS BatchCount
     FROM Filtered;
 END;
 GO
@@ -536,6 +537,23 @@ BEGIN
         CAST(ISNULL(SUM(CASE WHEN f.BatchStopTypeId = 1 THEN f.StopDurationMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS InProcessStopHours,
         CAST(ISNULL(SUM(CASE WHEN f.BatchStopTypeId <> 1 AND f.StopDurationMinutes IS NOT NULL THEN f.StopDurationMinutes ELSE 0 END) / 60.0, 0) AS DECIMAL(18,2)) AS StandbyStopHours
     FROM #BreakdownFiltered f;
+
+    -- ۵. ماتریس ۲×۷ علل توقف (حین تولید / بین تولید × ۷ علت) به همراه تعداد وقوع و میانگین هر وقوع
+    SELECT
+        CASE WHEN f.BatchStopTypeId = 1 THEN 1 ELSE 2 END AS BatchStopTypeId,
+        CASE WHEN f.BatchStopTypeId = 1 THEN N'حین تولید' ELSE N'بین تولید' END AS OccurrenceName,
+        ISNULL(ot.Title, N'سایر علل') AS Reason,
+        CAST(SUM(f.StopDurationMinutes) / 60.0 AS DECIMAL(18,2)) AS Hours,
+        COUNT(DISTINCT f.StopId) AS IncidentCount,
+        CAST(CASE WHEN COUNT(DISTINCT f.StopId) > 0 THEN (SUM(f.StopDurationMinutes) / 60.0) / COUNT(DISTINCT f.StopId) ELSE 0 END AS DECIMAL(18,2)) AS AvgHoursPerIncident
+    FROM #BreakdownFiltered f
+    LEFT JOIN dbo.BatchStopOccurrenceType ot WITH (NOLOCK) ON f.BatchStopOccurrenceTypeId = ot.Id
+    WHERE f.StopDurationMinutes IS NOT NULL
+    GROUP BY
+        CASE WHEN f.BatchStopTypeId = 1 THEN 1 ELSE 2 END,
+        CASE WHEN f.BatchStopTypeId = 1 THEN N'حین تولید' ELSE N'بین تولید' END,
+        ISNULL(ot.Title, N'سایر علل')
+    ORDER BY BatchStopTypeId, Hours DESC;
 
     DROP TABLE #BreakdownFiltered;
 END;

@@ -7,6 +7,7 @@ import {
   BreakdownMonthItem,
   StopReasonItem,
   StopOccurrenceItem,
+  StopMatrixItem,
   ReactorComparisonMonthItem,
   MassBalanceItem,
   RawLogSampleItem,
@@ -39,6 +40,7 @@ export interface BreakdownReportResponse {
   monthlyBreakdown: BreakdownMonthItem[];
   stopReasons: StopReasonItem[];
   occurrenceTypes: { occurrenceName: string; hours: number; percent: number }[];
+  stopMatrix?: StopMatrixItem[];
 }
 
 export interface RawLogsPagedResponse {
@@ -47,6 +49,111 @@ export interface RawLogsPagedResponse {
   pageSize: number;
   items: RawLogSampleItem[];
 }
+
+/**
+ * واکشی مستقیم یک بسته کامل داده (طهماسبی + توقفات ۲×۷ + پایداری کیفی) برای یک رآکتور مشخص
+ * جهت ساخت گزارش تحلیلی مدیریت (Word) با تطابق ۱۰۰٪ با صفحه گزارش اکسل
+ */
+export const fetchExcelReactorReportBundle = async (
+  reactorNumber: 3 | 4,
+  filter: Omit<ExcelFilterParams, 'reactorId'>
+): Promise<{
+  reactorNumber: 3 | 4;
+  tahmasbi: TahmasbiSummaryData;
+  breakdown: BreakdownReportResponse;
+  stability: QualityStabilityBracket[];
+}> => {
+  const params = {
+    reactorId: reactorNumber,
+    batchId: filter.batchId,
+    batchIds: filter.batchIds,
+    batchNumbers: filter.batchNumbers,
+    year: filter.year,
+    month: filter.month,
+    months: filter.months,
+    fromDateShamsi: filter.fromDateShamsi,
+    toDateShamsi: filter.toDateShamsi,
+  };
+
+  const [tahRes, brkRes, qualRes] = await Promise.all([
+    axios.get<ApiResponse<any>>('/api/excelreport/tahmasbi-report', { params }),
+    axios.get<ApiResponse<any>>('/api/excelreport/breakdown', { params }),
+    axios.get<ApiResponse<any[]>>('/api/excelreport/quality-stability', { params }),
+  ]);
+
+  const td = tahRes.data.data || {};
+  const tahmasbi: TahmasbiSummaryData = {
+    inputAlcoholLiter: Number(td.totalAlcoholLiter || td.TotalAlcoholLiter || 0),
+    avgAlcoholDegree: Number(td.avgAlcoholDegree || td.AvgAlcoholDegree || 0),
+    inputAcidLiter: Number(td.totalAcidKg || td.TotalAcidKg || 0),
+    outputAzeotropeLiter: Number(td.totalProductAmount || td.TotalProductAmount || 0),
+    avgAzeotropeDegree: Number(td.avgProductDegree || td.AvgProductDegree || 0),
+    outputWaterLiter: Number(td.totalWaterAmount || td.TotalWaterAmount || 0),
+    acidInjectHours: Number(td.acidInjectHours || td.AcidInjectHours || 0),
+    alcoholInjectHours: Number(td.alcoholInjectHours || td.AlcoholInjectHours || 0),
+    productHours: Number(td.productHours || td.ProductHours || 0),
+    waterDrainHours: Number(td.waterDrainHours || td.WaterDrainHours || 0),
+    netProductionHours: Number(td.netProductionHours || td.NetProductionHours || 0),
+    stopHours: Number(td.stopHours || td.StopHours || 0),
+    totalProductionHours: Number(td.totalProductionHours || td.TotalProductionHours || 0),
+    batchCount: Number(td.batchCount || td.BatchCount || 0),
+    productEfficiency: Number(td.productEfficiency || td.ProductEfficiency || 0),
+    waterEfficiency: Number(td.waterEfficiency || td.WaterEfficiency || 0),
+    productionEfficiency: Number(td.productionEfficiency || td.ProductionEfficiency || 0),
+    flowRates: (td.flowRates || td.FlowRates || []).map((f: any) => ({
+      name: f.name || f.Name,
+      inOperationRate: Number(f.inOperationRate || f.InOperationRate || 0),
+      overallRate: Number(f.overallRate || f.OverallRate || 0),
+      unit: f.unit || f.Unit || 'L/h',
+    })),
+  };
+
+  const bd = brkRes.data.data || {};
+  const breakdown: BreakdownReportResponse = {
+    productionHours: Number(bd.productionHours || bd.ProductionHours || 0),
+    totalStopHours: Number(bd.totalStopHours || bd.TotalStopHours || 0),
+    inProcessStopHours: Number(bd.inProcessStopHours || bd.InProcessStopHours || 0),
+    standbyStopHours: Number(bd.standbyStopHours || bd.StandbyStopHours || 0),
+    monthlyBreakdown: (bd.monthlyBreakdown || bd.MonthlyBreakdown || []).map((m: any) => ({
+      monthNumber: m.monthNumber || m.MonthNumber,
+      monthName: m.monthName || m.MonthName,
+      year: filter.year ?? 1404,
+      productionHours: Number(m.productionHours || m.ProductionHours || 0),
+      stopHours: Number(m.stopHours || m.StopHours || 0),
+      availabilityPercent: Number(m.availabilityPercent || m.AvailabilityPercent || 0),
+    })),
+    stopReasons: (bd.stopReasons || bd.StopReasons || []).map((r: any) => ({
+      reason: r.reason || r.Reason,
+      hours: Number(r.hours || r.Hours || 0),
+      percent: Number(r.percent || r.Percent || 0),
+    })),
+    occurrenceTypes: (bd.occurrenceTypes || bd.OccurrenceTypes || []).map((o: any) => ({
+      occurrenceName: o.occurrenceName || o.OccurrenceName,
+      hours: Number(o.hours || o.Hours || 0),
+      percent: Number(o.percent || o.Percent || 0),
+    })),
+    stopMatrix: (bd.stopMatrix || bd.StopMatrix || []).map((m: any) => ({
+      batchStopTypeId: Number(m.batchStopTypeId || m.BatchStopTypeId || 2),
+      occurrenceName: m.occurrenceName || m.OccurrenceName || 'بین تولید',
+      reason: m.reason || m.Reason || 'سایر علل',
+      hours: Number(m.hours || m.Hours || 0),
+      incidentCount: Number(m.incidentCount || m.IncidentCount || 0),
+      avgHoursPerIncident: Number(m.avgHoursPerIncident || m.AvgHoursPerIncident || 0),
+    })),
+  };
+
+  const stability: QualityStabilityBracket[] = (qualRes.data.data || []).map((q: any) => ({
+    code: Number(q.code ?? q.Code ?? 0),
+    rangeName: q.rangeName || q.RangeName || '',
+    volumeLiter: Number(q.volumeLiter ?? q.VolumeLiter ?? 0),
+    volumePercent: Number(q.volumePercent ?? q.VolumePercent ?? 0),
+    hours: Number(q.hours ?? q.Hours ?? 0),
+    hoursPercent: Number(q.hoursPercent ?? q.HoursPercent ?? 0),
+    ratePerHour: Number(q.ratePerHour ?? q.RatePerHour ?? 0),
+  }));
+
+  return { reactorNumber, tahmasbi, breakdown, stability };
+};
 
 /**
  * دریافت گزارش خلاصه وضعیت تولید و راندمان‌ها (Tahmasbi Report) از سرور
@@ -95,6 +202,7 @@ export const useExcelTahmasbiReport = (filter: ExcelFilterParams, enabled: boole
         netProductionHours: Number(d.netProductionHours || d.NetProductionHours || 0),
         stopHours: Number(d.stopHours || d.StopHours || 0),
         totalProductionHours: Number(d.totalProductionHours || d.TotalProductionHours || 0),
+        batchCount: Number(d.batchCount || d.BatchCount || 0),
         productEfficiency: Number(d.productEfficiency || d.ProductEfficiency || 0),
         waterEfficiency: Number(d.waterEfficiency || d.WaterEfficiency || 0),
         productionEfficiency: Number(d.productionEfficiency || d.ProductionEfficiency || 0),
@@ -265,6 +373,14 @@ export const useExcelBreakdownReport = (filter: ExcelFilterParams, enabled: bool
           occurrenceName: o.occurrenceName || o.OccurrenceName,
           hours: Number(o.hours || o.Hours || 0),
           percent: Number(o.percent || o.Percent || 0),
+        })),
+        stopMatrix: (d.stopMatrix || d.StopMatrix || []).map((m: any) => ({
+          batchStopTypeId: Number(m.batchStopTypeId || m.BatchStopTypeId || 2),
+          occurrenceName: m.occurrenceName || m.OccurrenceName || 'بین تولید',
+          reason: m.reason || m.Reason || 'سایر علل',
+          hours: Number(m.hours || m.Hours || 0),
+          incidentCount: Number(m.incidentCount || m.IncidentCount || 0),
+          avgHoursPerIncident: Number(m.avgHoursPerIncident || m.AvgHoursPerIncident || 0),
         })),
       };
     },

@@ -557,3 +557,75 @@ export const renderReactorComparisonChart = (items: ReactorComparisonMonthItem[]
     height: 250,
   };
 };
+
+/**
+ * نمودار دایره‌ای سهم زمانی دلایل توقفات به تفکیک «حین تولید» یا «بین تولید» (برای گزارش تحلیلی مدیریت)
+ */
+export const renderStopReasonsByTypeChart = (
+  items: { reason: string; hours: number; percent: number }[],
+  chartId: string,
+  title: string
+): RenderedWordChart => {
+  const palette = ['#2563eb', '#f97316', '#10b981', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4'];
+  const validItems = items.filter((i) => i.hours > 0);
+  const total = validItems.reduce((s, i) => s + i.hours, 0) || 1;
+  const chartData =
+    validItems.length > 0
+      ? validItems.map((item, idx) => ({
+          value: Number(item.hours.toFixed(2)),
+          name: item.reason,
+          itemStyle: { color: palette[idx % palette.length] },
+        }))
+      : [{ value: 1, name: 'بدون توقف ثبت‌شده', itemStyle: { color: '#cbd5e1' } }];
+
+  const base64Png = renderEChartsToPng(
+    {
+      title: {
+        text: title,
+        left: 'center',
+        top: 6,
+        textStyle: { color: '#1b365d', fontSize: 13, fontWeight: 'bold', fontFamily: FONT_FAMILY },
+      },
+      legend: {
+        orient: 'vertical',
+        right: 12,
+        top: 'middle',
+        textStyle: { color: '#0f172a', fontSize: 11, fontFamily: FONT_FAMILY },
+        formatter: (name: string) => {
+          const found = validItems.find((i) => i.reason === name);
+          if (!found) return name;
+          const pct = ((found.hours / total) * 100).toFixed(1);
+          return `${name} (${pct}%)`;
+        },
+      },
+      series: [
+        {
+          name: title,
+          type: 'pie',
+          radius: ['36%', '68%'],
+          center: ['33%', '55%'],
+          itemStyle: { borderRadius: 5, borderColor: '#ffffff', borderWidth: 2 },
+          label: {
+            show: validItems.length > 0,
+            formatter: '{d}%',
+            color: '#0f172a',
+            fontSize: 11,
+            fontWeight: 'bold',
+            fontFamily: FONT_FAMILY,
+          },
+          data: chartData,
+        },
+      ],
+    },
+    760,
+    310
+  );
+
+  return {
+    id: chartId,
+    title,
+    base64Png,
+    width: 470,
+    height: 192,
+  };
+};

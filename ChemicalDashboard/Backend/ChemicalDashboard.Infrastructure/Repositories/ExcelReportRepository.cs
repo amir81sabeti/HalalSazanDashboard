@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using ChemicalDashboard.Application.Interfaces.Data;
 using ChemicalDashboard.Application.Interfaces.Repositories;
 using ChemicalDashboard.Contracts.ExcelReport;
@@ -119,12 +119,16 @@ public sealed class ExcelReportRepository : IExcelReportRepository
         var reasons = (await multi.ReadAsync<ExcelStopReasonDto>()).ToList();
         var occurrences = (await multi.ReadAsync<ExcelStopOccurrenceDto>()).ToList();
         var kpis = await multi.ReadFirstOrDefaultAsync<ExcelBreakdownKpiDto>();
+        var stopMatrix = !multi.IsConsumed
+            ? (await multi.ReadAsync<ExcelStopMatrixItemDto>()).ToList()
+            : new List<ExcelStopMatrixItemDto>();
 
         return new ExcelBreakdownReportDto
         {
             MonthlyBreakdown = monthly,
             StopReasons = reasons,
             OccurrenceTypes = occurrences,
+            StopMatrix = stopMatrix,
             ProductionHours = kpis?.ProductionHours ?? 0m,
             TotalStopHours = kpis?.TotalStopHours ?? 0m,
             InProcessStopHours = kpis?.InProcessStopHours ?? 0m,

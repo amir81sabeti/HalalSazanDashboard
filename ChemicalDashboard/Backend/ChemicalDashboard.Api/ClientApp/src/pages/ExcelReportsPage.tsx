@@ -54,8 +54,10 @@ import {
   useExcelRawLogs,
   useExcelFilterOptions,
   useMultiBatchExcelCompare,
+  fetchExcelReactorReportBundle,
   ExcelFilterParams,
 } from '@/services/queries/useExcelReportData';
+import { exportManagementWordReport } from '@/utils/managementWordReportUtils';
 import { MultiBatchCompareView } from '@/components/excel/MultiBatchCompareView';
 import { useBatches } from '@/services/queries/useProcessChartData';
 import { useToast } from '@/hooks/useToast';
@@ -513,6 +515,66 @@ export const ExcelReportsPage: React.FC = () => {
   }, [dataSource, dbRawLogsPaged, rawLogsItems.length]);
 
   const totalPages = Math.ceil(totalRawCount / pageSize) || 1;
+
+  // صدور گزارش رسمی و تحلیلی مدیریت (Word سازمانی با ۲۶ قانون + ۱۶ نمودار ECharts) با یک کلیک
+  const [isExportingManagementWord, setIsExportingManagementWord] = useState<boolean>(false);
+
+  const handleExportManagementWord = async () => {
+    if (isExportingManagementWord) return;
+    setIsExportingManagementWord(true);
+    try {
+      const activeMonths = selectedMonths;
+      const activeBatches = selectedBatchNumbers;
+      const baseFilter = {
+        batchId: selectedBatchIds.length === 1 ? selectedBatchIds[0] : undefined,
+        batchIds: selectedBatchIds.length > 0 ? selectedBatchIds.join(',') : undefined,
+        batchNumbers: activeBatches.length > 0 ? activeBatches.join(',') : undefined,
+        year: selectedYear,
+        month: activeMonths.length === 1 ? activeMonths[0] : undefined,
+        months: activeMonths.length > 0 ? activeMonths.join(',') : undefined,
+        fromDateShamsi: fromDateShamsi || undefined,
+        toDateShamsi: toDateShamsi || undefined,
+      };
+      const prevFilter = {
+        ...baseFilter,
+        year: selectedYear - 1,
+        batchId: undefined,
+        batchIds: undefined,
+        batchNumbers: undefined,
+        fromDateShamsi: undefined,
+        toDateShamsi: undefined,
+      };
+
+      const [r3, r4, prevR3, prevR4] = await Promise.all([
+        fetchExcelReactorReportBundle(3, baseFilter),
+        fetchExcelReactorReportBundle(4, baseFilter),
+        fetchExcelReactorReportBundle(3, prevFilter).catch(() => null),
+        fetchExcelReactorReportBundle(4, prevFilter).catch(() => null),
+      ]);
+
+      if ((r3.tahmasbi.outputAzeotropeLiter || 0) <= 0 && (r4.tahmasbi.outputAzeotropeLiter || 0) <= 0) {
+        toast.warning('داده‌ای برای سال/بازه انتخاب‌شده در دیتابیس یافت نشد.');
+        return;
+      }
+
+      exportManagementWordReport({
+        year: selectedYear,
+        selectedMonths: activeMonths,
+        selectedBatchNumbers: activeBatches,
+        r3,
+        r4,
+        prevYearR3: prevR3 && prevR3.tahmasbi.outputAzeotropeLiter > 0 ? prevR3 : null,
+        prevYearR4: prevR4 && prevR4.tahmasbi.outputAzeotropeLiter > 0 ? prevR4 : null,
+      });
+
+      toast.success('گزارش تحلیلی مدیریت (Word سازمانی با ۱۶ نمودار و ۲۶ قانون کسب‌وکار) با موفقیت تولید و دانلود شد.');
+    } catch (err) {
+      console.error('Management Word export error:', err);
+      toast.error('خطا در تولید گزارش تحلیلی مدیریت. لطفاً از فعال بودن سرور و دیتابیس اطمینان حاصل کنید.');
+    } finally {
+      setIsExportingManagementWord(false);
+    }
+  };
 
   // صدور گزارش کامل ورد (.doc) برای کل صفحه (هر ۷ شیت) یا تب فعال
   const handleExportWord = async (section: ExcelWordSectionType) => {
@@ -1424,6 +1486,24 @@ export const ExcelReportsPage: React.FC = () => {
                 <FileText className="w-3.5 h-3.5 text-white" />
               )}
               <span>{isExportingWord ? 'درحال آماده‌سازی ورد...' : 'خروجی جامع ورد (کل صفحه)'}</span>
+            </button>
+
+            {/* دکمه یک‌کلیکی تولید گزارش رسمی و تحلیلی مدیریت (Word سازمانی حلال‌سازان شرق) */}
+            <button
+              type="button"
+              onClick={handleExportManagementWord}
+              disabled={isExportingManagementWord}
+              title="تولید خودکار گزارش عملکرد رسمی شرکت حلال‌سازان شرق (جلد، شناسنامه پروژه، ۶ بخش تحلیلی، ۱۶ نمودار و ۲۶ قانون کسب‌وکار)"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-bold transition border border-amber-300/50 shadow-md shadow-amber-950/40 cursor-pointer disabled:opacity-50"
+            >
+              {isExportingManagementWord ? (
+                <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-white" />
+              )}
+              <span>
+                {isExportingManagementWord ? 'درحال ساخت گزارش مدیریت...' : 'گزارش تحلیلی مدیریت (Word)'}
+              </span>
             </button>
           </div>
         </div>
